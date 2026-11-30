@@ -1858,10 +1858,6 @@ services:
       Acl__Clients__waste-obligations-notifications__Type: ApiKey
       Acl__Clients__waste-obligations-notifications__Secret: waste-obligations-notifications-pwd
       Acl__Clients__waste-obligations-notifications__Scopes__0: read
-      Acl__Clients__waste-regulator-case-management__Type: ApiKey
-      Acl__Clients__waste-regulator-case-management__Secret: waste-regulator-case-management-pwd
-      Acl__Clients__waste-regulator-case-management__Scopes__0: read
-      Acl__Clients__waste-regulator-case-management__Scopes__1: write
       PrnCommonBackend__TokenEndpoint: http://wiremock/oauth2/v2.0/token
       PrnCommonBackend__ClientId: waste-obligations
       PrnCommonBackend__BaseAddress: ${WasteObligations__PrnCommonBackend__BaseAddress:-http://epr-prn-common-backend:8080/}
@@ -2280,12 +2276,13 @@ services:
       AnalyticsAuditEventProcessor__ProcessingEnabled: true
       AnalyticsAuditEventProcessor__TopicArn: arn:aws:sns:eu-west-2:000000000000:waste_regulator_case_management_analytics_events
       AnalyticsAuditEventProcessor__PollIntervalSeconds: 1
-      # With any secret set, every caller must sign its requests, as in CDP. Without them Development
-      # trusts unsigned headers, which would hide a signing mismatch with the frontend.
-      AUTH_SHARED_SECRET__MANAGEMENT_FE: local-case-management-frontend-secret
-      AUTH_SHARED_SECRET__CASE_INTAKE: local-case-management-intake-secret
-      # Lets accepting or cancelling a CSoC case update its compliance declaration in waste-obligations.
-      CALLBACK_AUTH__CSOC: waste-regulator-case-management:waste-regulator-case-management-pwd
+      # With the keys set, every caller must send its API key, as in CDP. Without them Development
+      # trusts bare headers, which would hide a key mismatch with the frontend.
+      AUTH_API_KEY__MANAGEMENT_FE: local-case-management-frontend-key
+      AUTH_API_KEY__CASE_INTAKE: local-case-management-intake-key
+      CaseCompletionEventProcessor__ProcessingEnabled: true
+      CaseCompletionEventProcessor__TopicArn: arn:aws:sns:eu-west-2:000000000000:waste_regulator_case_management_completion_events
+      CaseCompletionEventProcessor__PollIntervalSeconds: 1
     ports:
       - "8020:8085"
     healthcheck:
@@ -2306,7 +2303,7 @@ services:
       waste-obligations-seed:
         condition: service_completed_successfully
     environment:
-      CASE_INTAKE_SECRET: local-case-management-intake-secret
+      CASE_INTAKE_API_KEY: local-case-management-intake-key
     volumes:
       - ./compose/waste-regulator-case-management-seed/seed.mjs:/seed.mjs:ro
     entrypoint: [ "node", "/seed.mjs" ]
@@ -2351,7 +2348,7 @@ services:
       WASTE_ORGANISATIONS_API_CLIENT_SECRET: waste-packaging-regulators-fe-pwd
       CASE_MANAGEMENT_ENABLED: "true"
       CASE_MANAGEMENT_API_BASE_URL: http://waste-regulator-case-management:8085
-      CASE_MANAGEMENT_API_SHARED_SECRET: local-case-management-frontend-secret
+      CASE_MANAGEMENT_API_AUTH_KEY: local-case-management-frontend-key
     healthcheck:
       test: [ "CMD", "node", "-e", "require('net').connect({host:'127.0.0.1', port:3000}).once('connect', () => process.exit(0)).once('error', () => process.exit(1))" ]
       interval: 5s
