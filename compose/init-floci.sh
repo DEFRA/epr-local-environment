@@ -103,6 +103,9 @@ create_subscription "$topic_arn" "$queue_arn"
 
 echo "Ready: verified $queue_name is subscribed to $topic_name"
 
-case_management_topic_name="waste_regulator_case_management_analytics_events"
-create_topic "$case_management_topic_name" > /dev/null
-echo "Ready: verified $case_management_topic_name exists"
+for case_management_topic_name in \
+    waste_regulator_case_management_analytics_events \
+    waste_regulator_case_management_completion_events; do
+    create_topic "$case_management_topic_name" > /dev/null
+    echo "Ready: verified $case_management_topic_name exists"
+done

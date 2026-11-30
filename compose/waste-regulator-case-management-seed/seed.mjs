@@ -91,7 +91,14 @@ async function createCase(declaration) {
     body: JSON.stringify({
       caseType: 'CSoC',
       sourceSystemId: declaration.id,
-      callbackUrl: `${WASTE_OBLIGATIONS_URL}/organisations/${organisation.id}/compliance-declarations/${declaration.id}`,
+      completionEvent: {
+        eventType: 'csoc.case.concluded',
+        payload: {
+          status: '{{state.callbackStatus}}',
+          reason: '{{decision.reason}}',
+          user: { id: '{{actor.id}}', email: '{{actor.email}}', name: '{{actor.name}}' }
+        }
+      },
       nation: nation(organisation.regulator),
       orgId: organisation.id,
       producerType: producerType(organisation.registrationType),

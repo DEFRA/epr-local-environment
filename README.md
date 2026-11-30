@@ -656,7 +656,7 @@ The regulator profile runs [waste-regulator-case-management](https://github.com/
 
 - **API keys.** Both callers' API keys are set, so the frontend and the seed must send their key in `x-cdp-auth-key` on every request, as in CDP. Without them Development trusts bare headers, which would hide a key mismatch. The local values are in `compose.yml`.
 - **Seeded cases (temporary).** Until [waste-case-intake-processor](https://github.com/DEFRA/waste-case-intake-processor) consumes waste-obligations' events, the one-shot `waste-regulator-case-management-seed` service ([`seed.mjs`](compose/waste-regulator-case-management-seed/seed.mjs)) stands in for it. It creates a CSoC case for every compliance declaration in waste-obligations: same id, organisation, producer type and nation, and the declaration's current state. Cases are keyed on the declaration id, so running it again creates nothing new. To add cases, add compliance declarations to [`waste-obligations-seed`](compose/waste-obligations-seed/payloads/compliance-declarations). Once the processor is running here, it replaces this seed and the same declarations arrive through the real event path.
-- **Decisions reach waste-obligations.** Each case's callback URL is its compliance declaration in waste-obligations, and Case Management has a waste-obligations client with read and write scope. So accepting or cancelling a submitted case updates the declaration, as in CDP.
+- **Completion events.** Accepting or cancelling a case publishes a `csoc.case.concluded` event to the `waste_regulator_case_management_completion_events` topic in Floci. Nothing here subscribes to it yet, so the compliance declaration in waste-obligations keeps its seeded state.
 
 ### Submit registration packaging API
 

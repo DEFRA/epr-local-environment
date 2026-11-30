@@ -1858,10 +1858,6 @@ services:
       Acl__Clients__waste-obligations-notifications__Type: ApiKey
       Acl__Clients__waste-obligations-notifications__Secret: waste-obligations-notifications-pwd
       Acl__Clients__waste-obligations-notifications__Scopes__0: read
-      Acl__Clients__waste-regulator-case-management__Type: ApiKey
-      Acl__Clients__waste-regulator-case-management__Secret: waste-regulator-case-management-pwd
-      Acl__Clients__waste-regulator-case-management__Scopes__0: read
-      Acl__Clients__waste-regulator-case-management__Scopes__1: write
       PrnCommonBackend__TokenEndpoint: http://wiremock/oauth2/v2.0/token
       PrnCommonBackend__ClientId: waste-obligations
       PrnCommonBackend__BaseAddress: ${WasteObligations__PrnCommonBackend__BaseAddress:-http://epr-prn-common-backend:8080/}
@@ -2284,8 +2280,9 @@ services:
       # trusts bare headers, which would hide a key mismatch with the frontend.
       AUTH_API_KEY__MANAGEMENT_FE: local-case-management-frontend-key
       AUTH_API_KEY__CASE_INTAKE: local-case-management-intake-key
-      # Lets accepting or cancelling a CSoC case update its compliance declaration in waste-obligations.
-      CALLBACK_AUTH__CSOC: waste-regulator-case-management:waste-regulator-case-management-pwd
+      CaseCompletionEventProcessor__ProcessingEnabled: true
+      CaseCompletionEventProcessor__TopicArn: arn:aws:sns:eu-west-2:000000000000:waste_regulator_case_management_completion_events
+      CaseCompletionEventProcessor__PollIntervalSeconds: 1
     ports:
       - "8020:8085"
     healthcheck:
