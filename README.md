@@ -86,7 +86,7 @@ Only the frontend's date-dependent UI logic is shifted; sign-in, sessions and th
 
 ## Mock B2C
 
-[`compose.b2cmock.yml`](compose.b2cmock.yml) swaps Azure AD B2C for a local mock ([`mocks/B2CMock`](mocks/B2CMock)). Use it with the `packaging`, `obligations` or `regulator` profile, with or without time shift:
+[`compose.b2cmock.yml`](compose.b2cmock.yml) swaps Azure AD B2C for a local mock ([`mocks/B2CMock`](mocks/B2CMock)). Use it with the `packaging`, `obligations`, `regulator` or `submit-data` profile, with or without time shift:
 
 ```
 docker compose -f compose.yml -f compose.b2cmock.yml --profile packaging up -d --build
@@ -749,6 +749,17 @@ registry, so log in first (see the top of this README).
 ```
 docker compose --profile submit-data up -d --wait
 ```
+
+Every page of the frontend needs sign-in, except `/health`. compose.yml gives it no B2C settings, so to sign in add
+[`compose.b2cmock.yml`](#mock-b2c). Opening a page then sends you to the mock at `https://localhost:8443` to pick a
+seeded user:
+
+```
+docker compose -f compose.yml -f compose.b2cmock.yml --profile submit-data up -d --build --wait
+```
+
+To try a branch of the frontend, add `-f compose/source-build/waste-submit-reg-packaging-fe.yml`, which builds it from
+`../waste-submit-reg-packaging-fe` (see [Build services from local source](#build-services-from-local-source)).
 
 | Service | Local URL |
 | --- | --- |
