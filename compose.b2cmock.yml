@@ -1,6 +1,6 @@
 # Replaces Azure AD B2C with a local mock identity provider (mocks/B2CMock).
 #
-# Use it with the packaging, obligations or regulator profile, on its own or alongside
+# Use it with the packaging, obligations, regulator or submit-data profile, on its own or alongside
 # compose.timeshift.yml:
 #
 #   docker compose -f compose.yml -f compose.b2cmock.yml --profile packaging up -d --build
@@ -71,6 +71,7 @@ services:
       - packaging
       - obligations
       - regulator
+      - submit-data
 
   epr-packaging-frontend:
     depends_on:
@@ -154,3 +155,15 @@ services:
       AZURE_AD_B2C_INSTANCE: https://localhost:8443
       AZURE_AD_B2C_CLIENT_ID: b2c-mock-waste-regulator-dashboard-fe
       AZURE_AD_B2C_CLIENT_SECRET: mock-client-secret
+
+  # compose.yml gives this frontend no B2C settings, so all five that sign-in needs are set here.
+  waste-submit-reg-packaging-fe:
+    <<: *node-frontend-b2cmock
+    environment:
+      AZURE_AD_B2C_INSTANCE: https://localhost:8443
+      AZURE_AD_B2C_DOMAIN: AZDCUSPOC2.onmicrosoft.com
+      AZURE_AD_B2C_USER_FLOW: B2C_1A_EPR_SignUpSignIn
+      AZURE_AD_B2C_CLIENT_ID: b2c-mock-waste-submit-reg-packaging-fe
+      AZURE_AD_B2C_CLIENT_SECRET: mock-client-secret
+      # It is served over plain http on localhost:8020, so the redirect URI sent to B2C must be http too.
+      AUTH_COOKIE_SECURE: "false"
