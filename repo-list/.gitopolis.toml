@@ -2091,6 +2091,14 @@ name = "origin"
 url = "git@github.com:DEFRA/waste-regulator-dashboard-fe.git"
 
 [[repos]]
+path = "waste-regulator-test-stub"
+tags = ["cdp", "epr", "epr-regulator", "tests", "tooling"]
+
+[repos.remotes.origin]
+name = "origin"
+url = "git@github.com:DEFRA/waste-regulator-test-stub.git"
+
+[[repos]]
 path = "waste-submit-reg-packaging-api"
 tags = ["cdp", "epr", "epr-submit", "github", "public"]
 
