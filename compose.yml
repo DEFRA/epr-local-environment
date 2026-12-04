@@ -1828,6 +1828,10 @@ services:
       - 'compose/cdp/aws.env'
       - 'compose/cdp/dotnet-service.env'
     environment:
+      # HTTPS on 8081 for callers that only send credentials over TLS (waste-case-intake-processor); 8080 stays.
+      ASPNETCORE_URLS: http://+:8080;https://+:8081
+      ASPNETCORE_Kestrel__Certificates__Default__Path: /https/aspnetapp.pfx
+      ASPNETCORE_Kestrel__Certificates__Default__Password: password
       Mongo__DatabaseUri: mongodb://mongodb:27017/?replicaSet=rs0&directConnection=true&readPreference=secondaryPreferred
       AWS_ENDPOINT_URL: http://floci:4566
       AWS__AuthenticationRegion: eu-west-2
@@ -1858,6 +1862,9 @@ services:
       Acl__Clients__waste-obligations-notifications__Type: ApiKey
       Acl__Clients__waste-obligations-notifications__Secret: waste-obligations-notifications-pwd
       Acl__Clients__waste-obligations-notifications__Scopes__0: read
+      Acl__Clients__waste-case-intake-processor__Type: ApiKey
+      Acl__Clients__waste-case-intake-processor__Secret: waste-case-intake-processor-pwd
+      Acl__Clients__waste-case-intake-processor__Scopes__0: read
       PrnCommonBackend__TokenEndpoint: http://wiremock/oauth2/v2.0/token
       PrnCommonBackend__ClientId: waste-obligations
       PrnCommonBackend__BaseAddress: ${WasteObligations__PrnCommonBackend__BaseAddress:-http://epr-prn-common-backend:8080/}
@@ -1889,6 +1896,8 @@ services:
       # Shared with waste-obligations-notifications: this service emails actions before the cutover, notifications
       # emails those at or after it. Both read EmailDeliveryCutoverUtc so they never disagree (2100 = this service sends).
       EmailDelivery__EmailDeliveryCutoverUtc: ${EmailDeliveryCutoverUtc:-2100-01-01T00:00:00Z}
+    volumes:
+      - ./compose/certs/https:/https:ro
     ports:
       - "8007:8080"
     healthcheck:
@@ -2270,7 +2279,10 @@ services:
       - 'compose/cdp/aws.env'
       - 'compose/cdp/dotnet-service.env'
     environment:
-      ASPNETCORE_URLS: http://+:8085
+      # HTTPS on 8086 for callers that only send credentials over TLS (waste-case-intake-processor); 8085 stays.
+      ASPNETCORE_URLS: http://+:8085;https://+:8086
+      ASPNETCORE_Kestrel__Certificates__Default__Path: /https/aspnetapp.pfx
+      ASPNETCORE_Kestrel__Certificates__Default__Password: password
       Mongo__DatabaseUri: mongodb://mongodb:27017/?replicaSet=rs0&directConnection=true
       Mongo__DatabaseName: waste-regulator-case-management
       AnalyticsAuditEventProcessor__ProcessingEnabled: true
@@ -2283,6 +2295,8 @@ services:
       CaseCompletionEventProcessor__ProcessingEnabled: true
       CaseCompletionEventProcessor__TopicArn: arn:aws:sns:eu-west-2:000000000000:waste_regulator_case_management_completion_events
       CaseCompletionEventProcessor__PollIntervalSeconds: 1
+    volumes:
+      - ./compose/certs/https:/https:ro
     ports:
       - "8020:8085"
     healthcheck:
@@ -2307,6 +2321,60 @@ services:
     volumes:
       - ./compose/waste-regulator-case-management-seed/seed.mjs:/seed.mjs:ro
     entrypoint: [ "node", "/seed.mjs" ]
+    profiles:
+      - regulator
+
+
+  # Runs the CSoC import from its admin endpoints: extract from waste-obligations into staging, check it, delete it.
+  # Live intake (the analytics queue) is off; waste-regulator-case-management-seed still creates the cases.
+  waste-case-intake-processor:
+    image: defradigital/waste-case-intake-processor:${WASTE_CASE_INTAKE_PROCESSOR:-latest}
+    pull_policy: always
+    user: "0" # needed to elevate root user so cert can be trusted
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      waste-obligations:
+        condition: service_healthy
+      waste-regulator-case-management:
+        condition: service_healthy
+    env_file:
+      - 'compose/cdp/aws.env'
+      - 'compose/cdp/dotnet-service.env'
+    environment:
+      ASPNETCORE_URLS: http://+:8085
+      # CIP sends its credentials to waste-obligations and Case Management only over HTTPS; it trusts the stack's
+      # root CA (init-container.sh).
+      SSL_CERT_FILE: /etc/ssl/certs/ca-certificates.crt
+      Mongo__DatabaseUri: mongodb://mongodb:27017/?replicaSet=rs0&directConnection=true
+      Mongo__DatabaseName: waste-case-intake-processor
+      IntakeEventConsumer__ProcessingEnabled: false
+      WasteObligations__BaseAddress: https://waste-obligations:8081/
+      WasteObligations__ClientId: waste-case-intake-processor
+      WasteObligations__ClientSecret: waste-case-intake-processor-pwd
+      CaseManagement__BaseUrl: https://waste-regulator-case-management:8086/
+      CaseManagement__ClientId: case-intake-processor
+      CaseManagement__AuthKey: local-case-management-intake-key
+      AdminEndpoints__Enabled: true
+      # No '-' in the client name: init-container.sh's sh drops such variable names before starting dotnet.
+      Acl__Clients__LocalAdmin__Type: ApiKey
+      Acl__Clients__LocalAdmin__Secret: local-admin-pwd
+      Acl__Clients__LocalAdmin__Scopes__0: admin:run
+      Acl__Clients__LocalAdmin__Scopes__1: admin:read
+    volumes:
+      - ./compose/certs/https:/https:ro
+      - ./compose/certs/init-container.sh:/init-container.sh:ro
+    entrypoint: [ "/init-container.sh" ]
+    command: [ "dotnet", "WasteCaseIntakeProcessor.dll" ]
+    ports:
+      - "8022:8085"
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:8085/health" ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+      start_interval: 1s
     profiles:
       - regulator
 
