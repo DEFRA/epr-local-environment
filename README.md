@@ -658,6 +658,22 @@ The regulator profile runs [waste-regulator-case-management](https://github.com/
 - **Seeded cases (temporary).** Until [waste-case-intake-processor](https://github.com/DEFRA/waste-case-intake-processor) consumes waste-obligations' events, the one-shot `waste-regulator-case-management-seed` service ([`seed.mjs`](compose/waste-regulator-case-management-seed/seed.mjs)) stands in for it. It creates a CSoC case for every compliance declaration in waste-obligations: same id, organisation, producer type and nation, and the declaration's current state. Cases are keyed on the declaration id, so running it again creates nothing new. To add cases, add compliance declarations to [`waste-obligations-seed`](compose/waste-obligations-seed/payloads/compliance-declarations). Once the processor is running here, it replaces this seed and the same declarations arrive through the real event path.
 - **Completion events.** Accepting or cancelling a case publishes a `csoc.case.concluded` event to the `waste_regulator_case_management_completion_events` topic in Floci. Nothing here subscribes to it yet, so the compliance declaration in waste-obligations keeps its seeded state.
 
+#### CSoC import (waste-case-intake-processor)
+
+The regulator profile runs [waste-case-intake-processor](https://github.com/DEFRA/waste-case-intake-processor) at http://localhost:8022 (`/health`), with its own database in the shared MongoDB, so the CSoC import can be run locally: it reads every compliance declaration from waste-obligations, stages the case each one becomes, checks the result against waste-obligations' own totals, and can delete what it staged. Its live intake (waste-obligations' events) is off, so `waste-regulator-case-management-seed` still creates the cases.
+
+Set `CIP_ADMIN_SECRET` to the `Acl__Clients__LocalAdmin__Secret` value in `compose.yml`, then:
+
+```
+curl -u "LocalAdmin:$CIP_ADMIN_SECRET" -X POST http://localhost:8022/admin/csoc-import/extract      # 202 with a runId
+curl -u "LocalAdmin:$CIP_ADMIN_SECRET" http://localhost:8022/admin/csoc-import/runs/<runId>         # status, counts and the check
+curl -u "LocalAdmin:$CIP_ADMIN_SECRET" -X DELETE http://localhost:8022/admin/csoc-import/staging    # deletes the staged cases
+```
+
+- **The check.** After a complete read, the run's `check` compares waste-obligations' totals with what the run read and staged, per status, registration type, country, obligation year and state (`allMatch`, the rows, the staged cases by state and nation, and the ids of cases that can't be created). Nothing is sent to Case Management.
+- **HTTPS to waste-obligations and Case Management.** The processor sends its credentials only over TLS, so waste-obligations also serves https://waste-obligations:8081 and Case Management https://waste-regulator-case-management:8086 with the stack's certificate (their plain-HTTP ports stay for everyone else), and the processor trusts the local root CA through [`init-container.sh`](compose/certs/init-container.sh). The import itself only reads from waste-obligations; Case Management is there for creating the cases later. The processor's admin client is `LocalAdmin` because that script's `sh` drops environment variable names that contain `-`.
+- **After pulling this change**, restart the whole stack: the service certificate was regenerated to add `waste-obligations` and `waste-regulator-case-management`, and containers on different certificate generations fail each other's HTTPS calls (see [Certs management](compose/certs/README.md)).
+
 ### Submit registration packaging API
 
 The obligations, packaging, regulator and submit-data profiles start `waste-submit-reg-packaging-api` at http://localhost:8019.
