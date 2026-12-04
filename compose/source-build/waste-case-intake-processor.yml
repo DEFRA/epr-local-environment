@@ -1,0 +1,7 @@
+# Builds waste-case-intake-processor from ../waste-case-intake-processor instead of pulling the published image.
+# See "Build services from local source" in the README.
+services:
+  waste-case-intake-processor:
+    image: local/waste-case-intake-processor:dev
+    pull_policy: build
+    build: ../waste-case-intake-processor
