@@ -665,9 +665,9 @@ The regulator profile runs [waste-case-intake-processor](https://github.com/DEFR
 Set `CIP_ADMIN_SECRET` to the `Acl__Clients__LocalAdmin__Secret` value in `compose.yml`, then:
 
 ```
-curl -u "LocalAdmin:$CIP_ADMIN_SECRET" -X POST http://localhost:8022/admin/csoc-import/extract      # 202 with a runId
-curl -u "LocalAdmin:$CIP_ADMIN_SECRET" http://localhost:8022/admin/csoc-import/runs/<runId>         # status, counts and the check
-curl -u "LocalAdmin:$CIP_ADMIN_SECRET" -X DELETE http://localhost:8022/admin/csoc-import/staging    # deletes the staged cases
+curl -u "LocalAdmin:$CIP_ADMIN_SECRET" -X POST http://localhost:8022/admin/import/extract      # 202 with a runId
+curl -u "LocalAdmin:$CIP_ADMIN_SECRET" http://localhost:8022/admin/import/runs/<runId>         # status, counts and the check
+curl -u "LocalAdmin:$CIP_ADMIN_SECRET" -X DELETE http://localhost:8022/admin/import/staging    # deletes the staged cases
 ```
 
 - **The check.** After a complete read, the run's `check` compares waste-obligations' totals with what the run read and staged, per status, registration type, country, obligation year and state (`allMatch`, the rows, the staged cases by state and nation, and the ids of cases that can't be created). Nothing is sent to Case Management.
