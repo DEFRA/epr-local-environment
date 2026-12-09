@@ -5,3 +5,8 @@ services:
     image: local/waste-submit-reg-packaging-api:dev
     pull_policy: build
     build: ../waste-submit-reg-packaging-api
+  # Its schema from the same checkout: the changelog on your branch, not main's.
+  waste-submit-reg-packaging-api-liquibase:
+    volumes:
+      - ../waste-submit-reg-packaging-api/changelog:/liquibase/changelog:ro
+      - ./compose/waste-submit-reg-packaging-api-liquibase/apply-changelog.sh:/scripts/apply-changelog.sh:ro

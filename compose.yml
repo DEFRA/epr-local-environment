@@ -622,6 +622,48 @@ services:
       - regulator
       - submit-data
 
+  # waste-submit-reg-packaging-api's database schema. Its image doesn't contain the Liquibase changelog (CDP publishes
+  # the changelog separately and applies it from the Portal), so the sync fetches it from GitHub at
+  # WASTE_SUBMIT_REG_PACKAGING_API_CHANGELOG_REF (main by default, to match the latest image) and Liquibase applies it
+  # before the API starts. compose/source-build/waste-submit-reg-packaging-api.yml applies the sibling checkout's
+  # changelog instead.
+  waste-submit-reg-packaging-api-changelog-sync:
+    pull_policy: always
+    image: alpine/git:2.47.2
+    entrypoint: [ "/bin/sh", "/scripts/sync-changelog.sh" ]
+    volumes:
+      - ./.cache/waste-submit-reg-packaging-api:/cache
+      - ./compose/waste-submit-reg-packaging-api-liquibase/sync-changelog.sh:/scripts/sync-changelog.sh:ro
+    environment:
+      SOURCE_REF: ${WASTE_SUBMIT_REG_PACKAGING_API_CHANGELOG_REF:-main}
+    profiles:
+      - packaging
+      - obligations
+      - regulator
+      - submit-data
+
+  waste-submit-reg-packaging-api-liquibase:
+    image: liquibase/liquibase:5.0.1
+    entrypoint: [ "/bin/sh", "/scripts/apply-changelog.sh" ]
+    depends_on:
+      postgres-init:
+        condition: service_completed_successfully
+      waste-submit-reg-packaging-api-changelog-sync:
+        condition: service_completed_successfully
+    volumes:
+      - ./.cache/waste-submit-reg-packaging-api/source/changelog:/liquibase/changelog:ro
+      - ./compose/waste-submit-reg-packaging-api-liquibase/apply-changelog.sh:/scripts/apply-changelog.sh:ro
+    environment:
+      PGHOST: postgres
+      PGDATABASE: waste_submit_reg_packaging_api
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    profiles:
+      - packaging
+      - obligations
+      - regulator
+      - submit-data
+
   waste-submit-reg-packaging-api:
     image: defradigital/waste-submit-reg-packaging-api:${WASTE_SUBMIT_REG_PACKAGING_API:-latest}
     pull_policy: always
@@ -630,6 +672,8 @@ services:
       mongodb:
         condition: service_healthy
       postgres-init:
+        condition: service_completed_successfully
+      waste-submit-reg-packaging-api-liquibase:
         condition: service_completed_successfully
       epr-common-data-api:
         condition: service_healthy
