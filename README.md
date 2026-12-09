@@ -691,6 +691,31 @@ curl -u Developer:developer-pwd http://localhost:8019/packaging/2025/producer-ma
 
 The credentials and database are local; the replica uses seeded data, not live Synapse.
 
+#### Its database schema
+
+The API's Postgres tables come from its Liquibase changelog, which its image doesn't contain: CDP publishes the
+changelog separately and applies it from the Portal. Here, before the API starts:
+
+1. `waste-submit-reg-packaging-api-changelog-sync` fetches the API repo's `changelog/` into
+   `.cache/waste-submit-reg-packaging-api`, at `main` by default to match the `latest` image. Set
+   `WASTE_SUBMIT_REG_PACKAGING_API_CHANGELOG_REF` to a branch or tag to change that.
+2. `waste-submit-reg-packaging-api-liquibase` applies it to the `waste_submit_reg_packaging_api` database. Changesets
+   already applied are skipped, so it runs on every start.
+
+With `compose/source-build/waste-submit-reg-packaging-api.yml`, it applies the changelog in
+`../waste-submit-reg-packaging-api` instead, so a branch's new changesets are applied with its code. A branch from
+before the API had a database has no changelog, and nothing is applied (Docker leaves an empty `changelog` folder in
+that checkout).
+
+Without this, the API's database has no tables, and its submission period and packaging routes answer 500
+(`relation "period_packaging_submission_period" does not exist`).
+
+To apply it by hand, for example after pulling a newer image:
+
+```sh
+docker compose --profile submit-data up waste-submit-reg-packaging-api-liquibase
+```
+
 ### Synthetic obligations data
 
 The optional `data-generator` CLI creates a connected synthetic POM year, matching PRNs and
