@@ -804,8 +804,32 @@ To try a branch of the frontend, add `-f compose/source-build/waste-submit-reg-p
 
 | Service | Local URL |
 | --- | --- |
-| waste-submit-reg-packaging-fe | http://localhost:8020 |
+| waste-submit-reg-packaging-fe | http://localhost:8020 (through `waste-submit-reg-packaging-fe-proxy`) |
 | waste-submit-reg-packaging-api | http://localhost:8019 (Swagger at http://localhost:8019/swagger) |
+| cdp-uploader | http://localhost:7337 (`/status/{uploadId}` to see an upload) |
+
+#### Uploading a packaging file
+
+The profile runs the [CDP uploader](https://github.com/DEFRA/cdp-uploader) (`cdp-uploader`), with the buckets, queues
+and session table it needs in Floci (made by `cdp-uploader-init`, from `compose/cdp-uploader/init-floci.sh`). It is
+wired up as in CDP:
+
+1. Showing the upload page, the frontend asks the API to start an upload, then asks the uploader where to post the
+   file (`http://cdp-uploader:7337/initiate`).
+2. The browser posts the file to `/upload-and-scan/{uploadId}` on the frontend's own address. In CDP the platform routes
+   that to the uploader; here `waste-submit-reg-packaging-fe-proxy` (nginx, on 8020) does, and sends everything else
+   to the frontend. The frontend's content security policy only lets a form post to its own address.
+3. The uploader's mock scanner takes three seconds and rejects any file with "virus" in its name, in any case. A clean
+   file goes into the `waste-submit-packaging-files` bucket, and the uploader reports the result to the API's callback
+   (`http://waste-submit-reg-packaging-api:8085/packaging/file-uploads/...`).
+
+To see what arrived:
+
+```
+docker compose --profile submit-data run --rm --no-deps --entrypoint aws cdp-uploader-init s3 ls s3://waste-submit-packaging-files --recursive
+```
+
+Override the uploader's image with `CDP_UPLOADER` (default `latest`).
 
 The API is the same service the obligations, packaging and regulator profiles start (see
 [Submit registration packaging API](#submit-registration-packaging-api)), so it keeps the same port.
@@ -813,7 +837,8 @@ The API is the same service the obligations, packaging and regulator profiles st
 The frontend's home page lists the API under **Backend services**. **Healthy** means the frontend called the API's
 authenticated `/describe` and the API accepted its key.
 
-The API takes an API key as HTTP Basic credentials. Three local-only clients are set up, all with the `read` scope:
+The API takes an API key as HTTP Basic credentials. Three local-only clients are set up, all with the `read` scope; the
+frontend has `write` too, to start a packaging file upload:
 
 | Client | Secret | Used by |
 | --- | --- | --- |
