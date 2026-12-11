@@ -1452,7 +1452,7 @@ url = "git@github.com:DEFRA/epr-regulator-enrolment-frontend.git"
 
 [[repos]]
 path = "epr-regulator-frontend"
-tags = ["archived", "cdp", "cdp-node-frontend-template", "epr", "epr-producer", "epr-regulator", "frontend", "github", "public"]
+tags = ["archived", "cdp", "cdp-node-frontend-template", "epr", "epr-producer", "frontend", "github", "public", "team/regulator-tooling"]
 
 [repos.remotes.origin]
 name = "origin"
@@ -1460,7 +1460,7 @@ url = "git@github.com:DEFRA/epr-regulator-frontend.git"
 
 [[repos]]
 path = "epr-regulator-gateway"
-tags = ["archived", "backend", "cdp", "epr-producer", "epr-regulator", "github", "public"]
+tags = ["archived", "backend", "cdp", "epr-producer", "github", "public", "team/regulator-tooling"]
 
 [repos.remotes.origin]
 name = "origin"
@@ -1468,7 +1468,7 @@ url = "git@github.com:DEFRA/epr-regulator-gateway.git"
 
 [[repos]]
 path = "epr-regulator-service"
-tags = ["azure-devops", "devops-abandoned", "devops-sync-abandoned", "epr", "epr-producer", "epr-regulator", "frontend", "github", "primary-is-github", "public"]
+tags = ["azure-devops", "devops-abandoned", "devops-sync-abandoned", "dotnet", "epr", "epr-producer", "frontend", "github", "primary-is-github", "public", "team/regulator-tooling"]
 
 [repos.remotes.devops]
 name = "devops"
@@ -1480,7 +1480,7 @@ url = "git@github.com:DEFRA/epr-regulator-service.git"
 
 [[repos]]
 path = "epr-regulator-service-facade"
-tags = ["azure-devops", "devops-abandoned", "devops-sync-abandoned", "epr", "epr-producer", "epr-regulator", "github", "primary-is-github", "public"]
+tags = ["azure-devops", "devops-abandoned", "devops-sync-abandoned", "dotnet", "epr", "epr-producer", "github", "primary-is-github", "public", "team/regulator-tooling"]
 
 [repos.remotes.devops]
 name = "devops"
@@ -1908,7 +1908,7 @@ url = "git@github.com:defra-design/regulator-responsibility-prototype.git"
 
 [[repos]]
 path = "regulators-waste-proxy"
-tags = ["cdp", "epr", "epr-regulator", "github", "public"]
+tags = ["cdp", "dotnet", "epr", "github", "public", "team/regulator-tooling"]
 
 [repos.remotes.origin]
 name = "origin"
@@ -1964,7 +1964,7 @@ url = "git@github.com:DEFRA/trade-imports-journey-config-ui.git"
 
 [[repos]]
 path = "waste-case-intake-processor"
-tags = ["backend", "cdp", "epr", "epr-regulator", "github", "public"]
+tags = ["backend", "cdp", "dotnet", "epr", "github", "public", "team/regulator-tooling"]
 
 [repos.remotes.origin]
 name = "origin"
@@ -2052,7 +2052,7 @@ url = "git@github.com:DEFRA/waste-organisations-stub.git"
 
 [[repos]]
 path = "waste-packaging-regulator-tests"
-tags = ["cdp", "epr", "epr-regulator", "github", "public", "tests"]
+tags = ["cdp", "epr", "github", "nodejs", "public", "team/regulator-tooling", "tests"]
 
 [repos.remotes.origin]
 name = "origin"
@@ -2060,7 +2060,7 @@ url = "git@github.com:DEFRA/waste-packaging-regulator-tests.git"
 
 [[repos]]
 path = "waste-packaging-regulators-fe"
-tags = ["cdp", "cdp-node-frontend-template", "epr", "epr-regulator", "frontend", "github"]
+tags = ["cdp", "cdp-node-frontend-template", "epr", "frontend", "github", "nodejs", "team/regulator-tooling"]
 
 [repos.remotes.origin]
 name = "origin"
@@ -2068,7 +2068,7 @@ url = "git@github.com:DEFRA/waste-packaging-regulators-fe.git"
 
 [[repos]]
 path = "waste-regulator-case-management"
-tags = ["backend", "cdp", "epr", "epr-regulator", "github", "public"]
+tags = ["backend", "cdp", "dotnet", "epr", "github", "public", "team/regulator-tooling"]
 
 [repos.remotes.origin]
 name = "origin"
@@ -2076,7 +2076,7 @@ url = "git@github.com:DEFRA/waste-regulator-case-management"
 
 [[repos]]
 path = "waste-regulator-components-fe"
-tags = ["cdp", "epr", "epr-regulator", "common", "frontend", "github", "components"]
+tags = ["cdp", "common", "components", "epr", "frontend", "github", "nodejs", "team/regulator-tooling"]
 
 [repos.remotes.origin]
 name = "origin"
@@ -2084,7 +2084,7 @@ url = "git@github.com:DEFRA/waste-regulator-components-fe.git"
 
 [[repos]]
 path = "waste-regulator-dashboard-fe"
-tags = ["cdp", "epr", "epr-regulator", "frontend", "github"]
+tags = ["cdp", "epr", "frontend", "github", "nodejs", "team/regulator-tooling"]
 
 [repos.remotes.origin]
 name = "origin"
@@ -2092,7 +2092,7 @@ url = "git@github.com:DEFRA/waste-regulator-dashboard-fe.git"
 
 [[repos]]
 path = "waste-regulator-test-stub"
-tags = ["cdp", "epr", "epr-regulator", "tests", "tooling"]
+tags = ["cdp", "dotnet", "epr", "team/regulator-tooling", "tests", "tooling"]
 
 [repos.remotes.origin]
 name = "origin"
