@@ -2021,6 +2021,7 @@ services:
       - 'compose/cdp/aws.env'
       - 'compose/cdp/dotnet-service.env'
     environment:
+      ASPNETCORE_URLS: http://+:8080
       Mongo__DatabaseUri: mongodb://mongodb:27017/?replicaSet=rs0&directConnection=true&readPreference=secondaryPreferred
       # Consumes waste_obligations_analytics_events through its own queue (compose/init-floci-notifications.sh).
       AnalyticsEventConsumer__ProcessingEnabled: true
