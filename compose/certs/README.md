@@ -1,6 +1,6 @@
 # Certs management
 
-If a new service is added that uses a different host name ie. the service name in [`compose.yml`](../../compose.yml), then the local service certificate will need recreating:
+If a new service is added that uses a different host name ie. the service name in [`compose/services/`](../services/), then the local service certificate will need recreating:
 
 1. Add the new hostname to [`cert.conf`](cert.conf) as another `DNS.N` entry under `[alt_names]`.
 
@@ -18,7 +18,7 @@ If a new service is added that uses a different host name ie. the service name i
 
    Do this with the stack stopped. If the certificates change while containers are running, services end up on different certificate generations and every inter-service HTTPS call fails with `PartialChain` while every container still reports healthy.
 
-   The `password` baked in matches `ASPNETCORE_Kestrel__Certificates__Default__Password` in `compose.yml`.
+   The `password` baked in matches `ASPNETCORE_Kestrel__Certificates__Default__Password` in the `compose/services/` files.
 
 3. Commit the four regenerated `aspnetapp.*` files alongside `cert.conf` — plus the two `epr-local-root-ca.*` files if you used `--new-ca`.
 

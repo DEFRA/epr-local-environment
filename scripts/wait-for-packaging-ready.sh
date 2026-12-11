@@ -250,12 +250,12 @@ say "stage 2/4  ok - all one-shot containers exited 0"
 # container health is blind to.
 say "stage 3/4  frontend -> dependency reachability (from inside the container)"
 # curl is not present in the epr-packaging-frontend image (Alpine, wget/BusyBox only) - see the
-# compose.yml healthcheck comment for this service. wget -S dumps response headers to stderr;
+# compose/services/packaging.yml healthcheck comment for this service. wget -S dumps response headers to stderr;
 # the HTTP status line is pulled out of that instead of curl's -w '%{http_code}'.
 #
 # Deliberately no --no-check-certificate: the other services' own healthchecks validate against
 # the trusted CA the same way (see epr-facade-account-microservice / epr-pom-api-web in
-# compose.yml), and this is the one check in the whole script that is supposed to notice a stale
+# compose/services/packaging.yml), and this is the one check in the whole script that is supposed to notice a stale
 # or mismatched cert (bullet 3 at the top) - skipping validation here would blind it to exactly
 # that failure.
 probe_raw() { # url -> full wget output (headers + any error) on stdout

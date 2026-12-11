@@ -118,7 +118,7 @@ The `main-latest` tag is used by default, therefore whatever has been built last
 
 You can override the image tag used as follows.
 
-Find the variable name of the service you want to override from the compose.yml.
+Find the variable name of the service you want to override from its file in `compose/services/`.
 
 Example:
 
@@ -159,7 +159,7 @@ COMPOSE_FILE=compose.yml:compose.b2cmock.yml:compose/source-build/waste-regulato
 - Migrations images are built from the `migrations.sql` committed in the repo.
 - `epr-regulator-facade` is built from the `epr-regulator-service-facade` clone.
 - Seven .NET repos pass a `PAT` build argument into `NuGet.Config` for DEFRA's Azure DevOps package feed. They take it from `EPR_NUGET_PAT` in your `.env`, and default to the Dockerfiles' own `localhost`. Set it if restoring packages fails with 401.
-- If you add a service to `compose.yml`, add it to its repo's file too.
+- If you add a service to one of the `compose/services/` files, add it to its repo's file too.
 
 ### Build services from local source (zsh)
 
@@ -403,7 +403,7 @@ File uploads (`epr-pom-api-web`) are scanned via a local stand-in for the real "
 
 - By default every upload is reported as clean (`Success`) after ~1 second.
 - To exercise the "virus found" path, name the uploaded file so it contains `virus` (case-insensitive), e.g. `test-virus-file.csv` — the mock will report `Quarantined` instead, and the submission status should show the antivirus-failure outcome.
-- The match pattern and scan delay are configurable via the `VirusFilenamePattern` / `ScanDelaySeconds` environment variables on `trade-antivirus-mock` in `compose.yml`.
+- The match pattern and scan delay are configurable via the `VirusFilenamePattern` / `ScanDelaySeconds` environment variables on `trade-antivirus-mock` in `compose/services/packaging.yml`.
 
 Once a registration file passes the antivirus check, `epr-registration-validation-function-app` picks it up (via the same Service Bus flow) to run CSV row validation and post the final result back to submission status — this is what clears the "uploading organisation details" spinner page in the frontend. Both this and the antivirus function need the stack's self-signed dev cert trusted inside their containers (see the `init-container.sh` mount on each service) since they call `epr-pom-api-submission-status` over HTTPS.
 
@@ -654,7 +654,7 @@ Seeded in [the accounts database](compose/epr-backend-account-microservice-migra
 
 The regulator profile runs [waste-regulator-case-management](https://github.com/DEFRA/waste-regulator-case-management) at http://localhost:8020 (`/health`, `/openapi/v1.json`), with its own database in the shared MongoDB and its analytics topic in Floci. `waste-packaging-regulators-fe` calls it with case management turned on (`CASE_MANAGEMENT_ENABLED`), so the case list is at https://localhost:3000/certificates-of-compliance/cases.
 
-- **API keys.** Both callers' API keys are set, so the frontend and the seed must send their key in `x-cdp-auth-key` on every request, as in CDP. Without them Development trusts bare headers, which would hide a key mismatch. The local values are in `compose.yml`.
+- **API keys.** Both callers' API keys are set, so the frontend and the seed must send their key in `x-cdp-auth-key` on every request, as in CDP. Without them Development trusts bare headers, which would hide a key mismatch. The local values are in `compose/services/regulator.yml`.
 - **Seeded cases (temporary).** Until [waste-case-intake-processor](https://github.com/DEFRA/waste-case-intake-processor) consumes waste-obligations' events, the one-shot `waste-regulator-case-management-seed` service ([`seed.mjs`](compose/waste-regulator-case-management-seed/seed.mjs)) stands in for it. It creates a CSoC case for every compliance declaration in waste-obligations: same id, organisation, producer type and nation, and the declaration's current state. Cases are keyed on the declaration id, so running it again creates nothing new. To add cases, add compliance declarations to [`waste-obligations-seed`](compose/waste-obligations-seed/payloads/compliance-declarations). Once the processor is running here, it replaces this seed and the same declarations arrive through the real event path.
 - **Completion events.** Accepting or cancelling a case publishes a `csoc.case.concluded` event to the `waste_regulator_case_management_completion_events` topic in Floci. Nothing here subscribes to it yet, so the compliance declaration in waste-obligations keeps its seeded state.
 
@@ -662,7 +662,7 @@ The regulator profile runs [waste-regulator-case-management](https://github.com/
 
 The regulator profile runs [waste-case-intake-processor](https://github.com/DEFRA/waste-case-intake-processor) at http://localhost:8022 (`/health`), with its own database in the shared MongoDB, so the CSoC import can be run locally: it reads every compliance declaration from waste-obligations, stages the case each one becomes, checks the result against waste-obligations' own totals, and can delete what it staged. Its live intake (waste-obligations' events) is off, so `waste-regulator-case-management-seed` still creates the cases.
 
-Set `CIP_ADMIN_SECRET` to the `Acl__Clients__LocalAdmin__Secret` value in `compose.yml`, then:
+Set `CIP_ADMIN_SECRET` to the `Acl__Clients__LocalAdmin__Secret` value in `compose/services/regulator.yml`, then:
 
 ```
 curl -u "LocalAdmin:$CIP_ADMIN_SECRET" -X POST http://localhost:8022/admin/import/extract      # 202 with a runId
@@ -791,7 +791,7 @@ registry, so log in first (see the top of this README).
 docker compose --profile submit-data up -d --wait
 ```
 
-Every page of the frontend needs sign-in, except `/health`. compose.yml gives it no B2C settings, so to sign in add
+Every page of the frontend needs sign-in, except `/health`. compose/services/submit-data.yml gives it no B2C settings, so to sign in add
 [`compose.b2cmock.yml`](#mock-b2c). Opening a page then sends you to the mock at `https://localhost:8443` to pick a
 seeded user:
 
@@ -1004,7 +1004,7 @@ The scheme organisation itself has reference number `110000`; its members are `1
 and their subsidiaries `110011`-`110014` (see the note under POP QUEST LTD above for why these
 are pinned in the seed rather than sequence-assigned).
 
-Viewing the scheme members panel on this account's landing page requires the `FeatureManagement__ShowComplianceSchemeMemberManagement` env var set to `true` on the `epr-packaging-frontend` service in `compose.yml` (defaults to `false` in the shipped image).
+Viewing the scheme members panel on this account's landing page requires the `FeatureManagement__ShowComplianceSchemeMemberManagement` env var set to `true` on the `epr-packaging-frontend` service in `compose/services/packaging.yml` (defaults to `false` in the shipped image).
 
 #### Members of Northbridge Compliance Solutions Ltd (10)
 
@@ -1043,7 +1043,7 @@ All enrolments are seeded with `EnrolmentStatusId = 3` (Approved/Active).
 The `waste-obligations` service uses Govuk Notify. The service is configured with an env var in the .env.example file that needs to be
 set. See guidance in the .env.example file.
 
-Default configuration is to use Wiremock but you can comment out the base address line in the compose.yml file and use the real service, alongside using a valid API key (ideally a test key that will allow you to observe what emails have been sent in the Govuk Notify portal).
+Default configuration is to use Wiremock but you can comment out the base address line in compose/services/obligations.yml and use the real service, alongside using a valid API key (ideally a test key that will allow you to observe what emails have been sent in the Govuk Notify portal).
 
 ## Contributing
 
