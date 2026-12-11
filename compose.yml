@@ -1770,6 +1770,7 @@ services:
       - 'compose/cdp/aws.env'
       - 'compose/cdp/dotnet-service.env'
     environment:
+      ASPNETCORE_URLS: http://+:8080
       Mongo__DatabaseUri: mongodb://mongodb:27017/
       Postgres__DefaultHost: postgres
       Acl__Clients__Developer__Type: ApiKey
