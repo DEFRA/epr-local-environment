@@ -1,0 +1,1040 @@
+services:
+  epr-packaging-frontend:
+    pull_policy: always
+    image: devrwdinfac1401.azurecr.io/eprpackagingfrontendrepository:${EPR_PACKAGING_FRONTEND:-main-latest}
+    user: "0" # needed to elevate root user so cert can be trusted
+    depends_on:
+      redis:
+        condition: service_healthy
+      epr-facade-account-microservice:
+        condition: service_started
+      epr-payment-facade:
+        condition: service_started
+      epr-pom-api-web:
+        condition: service_started
+    environment:
+      ASPNETCORE_URLS: http://+:8080;https://+:8081
+      ASPNETCORE_Kestrel__Certificates__Default__Path: /https/aspnetapp.pfx
+      ASPNETCORE_Kestrel__Certificates__Default__Password: password
+      ASPNETCORE_ENVIRONMENT: Development
+      SSL_CERT_FILE: /etc/ssl/certs/ca-certificates.crt
+      Logging__LogLevel__Microsoft.AspNetCore: Information
+      Redis__InstanceName: epr-producers-
+      Redis__ConnectionString: redis:6379
+      AzureADB2C__ClientId: 595f49c3-f886-4869-a1e4-abb0915801ac
+      AzureADB2C__ClientSecret: ${EprPackagingFrontend__AzureADB2C__ClientSecret} # see .env
+      AzureADB2C__Instance: https://AZDCUSPOC2.b2clogin.com
+      AzureADB2C__Tenant: 8a3f509a-c892-4bec-bfe9-d5f5cf251813
+      AzureADB2C__Domain: AZDCUSPOC2.onmicrosoft.com
+      AzureADB2C__ExtensionsClientId: 0ca9d97c-c219-4623-a2ba-44f326faee16
+      UseLocalSession: false
+      AccountsFacadeAPI__BaseEndpoint: https://epr-facade-account-microservice:8081/api/
+      EprAuthorizationConfig__FacadeBaseUrl: https://epr-facade-account-microservice:8081/api/
+      PaymentFacadeApi__BaseUrl: https://epr-payment-facade:8081/api/v1/
+      PaymentFacadeApi__DownstreamScope: https://AZDCUSPOC2.onmicrosoft.com/epr-dev-payments-facade/payment-service
+      HttpClient__AppServiceUrl: https://epr-pom-api-web:8081
+      WebAPI__BaseEndpoint: https://epr-pom-api-web:8081
+      FeatureManagement__CsocEnabled: true
+      FeatureManagement__ShowPrnsOnCdp: true
+      FeatureManagement__EnableCsvDownload: "true"
+      FeatureManagement__EnableRecyclabilityRatingColumn: "true"
+      FeatureManagement__EnableSubsidiaryJoinerAndLeaverColumns: "true"
+      FeatureManagement__EnableTransitionalPackagingUnitsColumn: "true"
+      FeatureManagement__ImplementPackagingDataResubmissionJourney: "true"
+      FeatureManagement__ShowAllSubsidiaries: "true"
+      FeatureManagement__ShowComplianceSchemeMemberManagement: "true"
+      FeatureManagement__ShowLanguageSwitcher: "true"
+      FeatureManagement__ShowPrn: "true"
+      FeatureManagement__ShowDecemberWaste: "true"
+      FeatureManagement__ShowMultiYearObligations: "true"
+      FeatureManagement__ShowRegistrationResubmission: "true"
+      FeatureManagement__ShowSubsidiaries: "true"
+      FeatureManagement__ShowSubsidiariesRemoveLink: "true"
+      FeatureManagement__ShowSubsidiariesSingleUploadJourney: "true"
+      FeatureManagement__ShowSubsidiaryJoinerAndLeaverColumns: "false"
+      Csoc__WasteObligationsBaseAddress: https://localhost:8015/manage-recycling-obligations
+      Health__All__Token: THISISTHETOKEN
+    ports:
+      - "5145:8080" # taken from launch settings in epr-packaging-frontend
+      - "7084:8081" # taken from launch settings in epr-packaging-frontend
+    volumes:
+      - ./compose/certs/https:/https:ro
+      - ./compose/certs/init-container.sh:/init-container.sh:ro
+    entrypoint: [ "/init-container.sh" ]
+    command: [ "sh", "-c", "dotnet ${EprPackagingFrontend__Dll}" ]
+    healthcheck:
+      test: [ "CMD", "wget", "--quiet", "--tries=1", "--spider", "--no-check-certificate", "https://localhost:8081/admin/health" ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+      start_interval: 1s
+    profiles:
+      - packaging
+      - obligations
+
+  epr-facade-account-microservice:
+    pull_policy: always
+    image: devrwdinfac1401.azurecr.io/facadeaccountcreationrepository:${EPR_FACADE_ACCOUNT_MICROSERVICE:-main-latest}
+    user: "0" # needed to elevate root user so cert can be trusted
+    depends_on:
+      epr-backend-account-microservice:
+        condition: service_started
+    environment:
+      ASPNETCORE_URLS: http://+:8080;https://+:8081
+      ASPNETCORE_Kestrel__Certificates__Default__Path: /https/aspnetapp.pfx
+      ASPNETCORE_Kestrel__Certificates__Default__Password: password
+      ASPNETCORE_ENVIRONMENT: Development
+      Logging__LogLevel__Microsoft.AspNetCore: Information
+      AzureADB2C__ClientId: df2b3ff9-b54a-4ddf-8762-bcf07f61a828
+      AzureADB2C__ClientSecret: ${EprFacadeAccountMicroservice__AzureADB2C__ClientSecret} # see .env
+      AzureADB2C__Instance: https://AZDCUSPOC2.b2clogin.com
+      AzureADB2C__Domain: AZDCUSPOC2.onmicrosoft.com
+      ApiConfig__AccountServiceBaseUrl: https://epr-backend-account-microservice:8081
+      MessagingConfig__ApiKey: ${EprFacadeAccountMicroservice__MessagingConfig__ApiKey} # see .env
+      LoggingApi__BaseUrl: http://wiremock
+    ports:
+      - "5076:8080" # taken from launch settings in epr-facade-account-microservice
+      - "7253:8081" # taken from launch settings in epr-facade-account-microservice
+    volumes:
+      - ./compose/certs/https:/https:ro
+      - ./compose/certs/init-container.sh:/init-container.sh:ro
+    entrypoint: [ "/init-container.sh" ]
+    command: [ "dotnet", "FacadeAccountCreation.API.dll" ]
+    healthcheck:
+      test: [ "CMD-SHELL", "SSL_CERT_FILE=/usr/local/share/ca-certificates/epr-local-root-ca.crt wget --quiet --tries=1 --spider https://localhost:8081/admin/health" ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+      start_interval: 1s
+    profiles:
+      - packaging
+      - obligations
+
+  epr-backend-account-microservice:
+    pull_policy: always
+    image: devrwdinfac1401.azurecr.io/backendaccountserviceregistry:${EPR_BACKEND_ACCOUNT_MICROSERVICE:-main-latest}
+    user: "0" # needed to elevate root user so cert can be trusted
+    depends_on:
+      sqledge:
+        condition: service_healthy
+      epr-backend-account-microservice-migrations:
+        condition: service_completed_successfully
+    environment:
+      ASPNETCORE_URLS: http://+:8080;https://+:8081
+      ASPNETCORE_Kestrel__Certificates__Default__Path: /https/aspnetapp.pfx
+      ASPNETCORE_Kestrel__Certificates__Default__Password: password
+      ASPNETCORE_ENVIRONMENT: Development
+      Logging__LogLevel__Microsoft.AspNetCore: Information
+      ConnectionStrings__AccountsDatabase: "Data Source=sqledge,1433;User id=sa;Password=s4usag3s!;Initial Catalog=EprBackendAccountMicroservice;TrustServerCertificate=True"
+      RunMigration: false
+    ports:
+      - "8003:8080"
+      - "8004:8081"
+    volumes:
+      - ./compose/certs/https:/https:ro
+      - ./compose/certs/init-container.sh:/init-container.sh:ro
+    entrypoint: [ "/init-container.sh" ]
+    command: [ "dotnet", "BackendAccountService.Api.dll" ]
+    healthcheck:
+      test: [ "CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8080/admin/health" ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+      start_interval: 1s
+    profiles:
+      - packaging
+      - obligations
+      - regulator
+
+  epr-backend-account-microservice-migrations:
+    pull_policy: always
+    image: devrwdinfac1401.azurecr.io/backendaccountserviceregistry:${EPR_BACKEND_ACCOUNT_MICROSERVICE_MIGRATIONS:-main-latest-database-migrations}
+    command: [ "/bin/bash", "/home/nonroot/sql/run-migrations.sh", "/home/nonroot/sql/migrations.sql", "/home/nonroot/sql/seed.sql" ]
+    depends_on:
+      sqledge:
+        condition: service_healthy
+    volumes:
+      - ./compose/migrations/run-migrations.sh:/home/nonroot/sql/run-migrations.sh
+      - ./compose/epr-backend-account-microservice-migrations/seed.sql:/home/nonroot/sql/seed.sql
+    environment:
+      SERVER: sqledge
+      PORT: 1433
+      USER: sa
+      PASSWORD: "s4usag3s!"
+      DATABASE: EprBackendAccountMicroservice
+    profiles:
+      - packaging
+      - obligations
+      - regulator
+
+  epr-backend-account-validationdata-api:
+    pull_policy: always
+    image: devrwdinfac1401.azurecr.io/validationdataapiregistry:${EPR_VALIDATION_DATA_API:-main-latest}
+    depends_on:
+      sqledge:
+        condition: service_healthy
+      azurite:
+        condition: service_healthy
+      epr-backend-account-microservice-migrations:
+        condition: service_completed_successfully
+    environment:
+      FUNCTIONS_WORKER_RUNTIME: dotnet-isolated
+      AzureWebJobsStorage: "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;QueueEndpoint=http://azurite:10001/devstoreaccount1;"
+      AccountsDatabase__ConnectionString: "Data Source=sqledge,1433;User id=sa;Password=s4usag3s!;Initial Catalog=EprBackendAccountMicroservice;TrustServerCertificate=True;Encrypt=False"
+    ports:
+      # The value the validation function apps' own settings.json files use for this service, so a
+      # locally-run function app can point at this container unchanged. Also lets you call the
+      # endpoints directly while debugging a submission, e.g.
+      #   curl http://localhost:7076/api/company-details/165282
+      # Note two endpoints key off the organisation's GUID (organisation/{id},
+      # company-details-by-producer/{id}) while the other company-details routes key off its
+      # 6-digit reference number - passing the wrong one returns a 404 that reads like missing data.
+      - "7076:80"
+    healthcheck:
+      # Hits the app's own health function, which exercises the worker rather than just the
+      # Functions host - /admin/host/status returns 200 as soon as the host is listening, even if
+      # the app itself failed to start.
+      test: [ "CMD", "curl", "-f", "-s", "-o", "/dev/null", "http://localhost:80/api/health" ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+      start_interval: 1s
+    profiles:
+      - packaging
+
+  managed-identity-mock:
+    pull_policy: never
+    build:
+      context: ./mocks/ManagedIdentityMock
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:8080/health" ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+      start_interval: 1s
+    profiles:
+      - packaging
+      - obligations
+      - regulator
+
+  epr-payment-facade:
+    pull_policy: always
+    image: devrwdinfac1401.azurecr.io/eprpaymentfacaderepository:${EPR_PAYMENT_FACADE:-main-latest}
+    user: "0" # needed to elevate root user so cert can be trusted
+    depends_on:
+      epr-payment-service:
+        condition: service_started
+      managed-identity-mock:
+        condition: service_started
+    environment:
+      ASPNETCORE_URLS: http://+:8080;https://+:8081
+      ASPNETCORE_Kestrel__Certificates__Default__Path: /https/aspnetapp.pfx
+      ASPNETCORE_Kestrel__Certificates__Default__Password: password
+      ASPNETCORE_ENVIRONMENT: Development
+      Logging__LogLevel__Microsoft.AspNetCore: Information
+      AzureADB2C__ClientId: 266861c4-3d0b-4e91-b752-91ca02a4b671
+      AzureADB2C__Instance: https://AZDCUSPOC2.b2clogin.com
+      AzureADB2C__Domain: AZDCUSPOC2.onmicrosoft.com
+      AzureAdB2C__Scopes: https://AZDCUSPOC2.onmicrosoft.com/epr-dev-payments-facade/payment-service
+      AzureAdB2C__SignUpSignInPolicyId: B2C_1A_EPR_SignUpSignIn
+      # Callers (e.g. epr-pom-api-web) send the managed-identity-mock's placeholder token, which
+      # isn't a JWT, so the facade's JWT bearer validation would 401 every call. Local only.
+      FeatureManagement__EnableAuthenticationFeature: "false"
+      # All of these route to controllers hosted by epr-payment-service itself (confirmed by
+      # reading its Controllers/ routes directly) - EndPointName v1/v2 matches each controller's
+      # actual API version, Url/ServiceClientId are the same for all of them since they're the
+      # same backend. GovPayService and PaymentServiceHealthCheck are deliberately not set here -
+      # GovPayService targets a real external GOV.UK Pay endpoint with its own bearer token, not
+      # epr-payment-service, and PaymentServiceHealthCheck isn't exercised by any code path we've
+      # traced.
+      Services__ProducerFeesService__Url: http://epr-payment-service:8080/api
+      Services__ProducerFeesService__EndPointName: v1
+      Services__ProducerFeesService__ServiceClientId: 2d65c8a2-66f0-4a7e-9edc-f31004a74b47
+      Services__ProducerFeesV2Service__Url: http://epr-payment-service:8080/api
+      Services__ProducerFeesV2Service__EndPointName: v2
+      Services__ProducerFeesV2Service__ServiceClientId: 2d65c8a2-66f0-4a7e-9edc-f31004a74b47
+      Services__ComplianceSchemeFeesService__Url: http://epr-payment-service:8080/api
+      Services__ComplianceSchemeFeesService__EndPointName: v1
+      Services__ComplianceSchemeFeesService__ServiceClientId: 2d65c8a2-66f0-4a7e-9edc-f31004a74b47
+      Services__ComplianceSchemeFeesServiceV2__Url: http://epr-payment-service:8080/api
+      Services__ComplianceSchemeFeesServiceV2__EndPointName: v2
+      Services__ComplianceSchemeFeesServiceV2__ServiceClientId: 2d65c8a2-66f0-4a7e-9edc-f31004a74b47
+      Services__ProducerResubmissionFeesService__Url: http://epr-payment-service:8080/api
+      Services__ProducerResubmissionFeesService__EndPointName: v1
+      Services__ProducerResubmissionFeesService__ServiceClientId: 2d65c8a2-66f0-4a7e-9edc-f31004a74b47
+      Services__RexExpoRegistrationFeesService__Url: http://epr-payment-service:8080/api
+      Services__RexExpoRegistrationFeesService__EndPointName: v1
+      Services__RexExpoRegistrationFeesService__ServiceClientId: 2d65c8a2-66f0-4a7e-9edc-f31004a74b47
+      Services__RexExpoAccreditationFeesService__Url: http://epr-payment-service:8080/api
+      Services__RexExpoAccreditationFeesService__EndPointName: v1
+      Services__RexExpoAccreditationFeesService__ServiceClientId: 2d65c8a2-66f0-4a7e-9edc-f31004a74b47
+      Services__PaymentService__Url: http://epr-payment-service:8080/api
+      Services__PaymentService__EndPointName: v1
+      Services__PaymentService__ServiceClientId: 2d65c8a2-66f0-4a7e-9edc-f31004a74b47
+      Services__OnlineV2PaymentService__Url: http://epr-payment-service:8080/api
+      Services__OnlineV2PaymentService__EndPointName: v2
+      Services__OnlineV2PaymentService__ServiceClientId: 2d65c8a2-66f0-4a7e-9edc-f31004a74b47
+      Services__OfflinePaymentService__Url: http://epr-payment-service:8080/api
+      Services__OfflinePaymentService__EndPointName: v1
+      Services__OfflinePaymentService__ServiceClientId: 2d65c8a2-66f0-4a7e-9edc-f31004a74b47
+      Services__OfflinePaymentServiceV2__Url: http://epr-payment-service:8080/api
+      Services__OfflinePaymentServiceV2__EndPointName: v2
+      Services__OfflinePaymentServiceV2__ServiceClientId: 2d65c8a2-66f0-4a7e-9edc-f31004a74b47
+      Services__RegistrationSubmissionDataService__Url: http://epr-payment-service:8080/api
+      Services__RegistrationSubmissionDataService__EndPointName: v1
+      Services__RegistrationSubmissionDataService__ServiceClientId: 2d65c8a2-66f0-4a7e-9edc-f31004a74b47
+      Services__SubmissionPeriodsService__HttpClientName: submission_periods_service_client
+      Services__SubmissionPeriodsService__ServiceClientId: 2d65c8a2-66f0-4a7e-9edc-f31004a74b47
+      Services__SubmissionPeriodsService__Url: http://epr-payment-service:8080/api
+      Services__SubmissionPeriodsService__EndPointName: v1
+      # Makes DefaultAzureCredential (used by TokenAuthorizationHandler) succeed locally by
+      # pointing its App Service-style managed identity check at our mock instead of timing
+      # out against the real (nonexistent-here) managed identity endpoint. See
+      # mocks/ManagedIdentityMock for why this is safe: epr-payment-service never validates
+      # the token it receives, so a fake one is sufficient.
+      IDENTITY_ENDPOINT: http://managed-identity-mock:8080/token
+      IDENTITY_HEADER: local-dev-not-validated
+    ports:
+      - "5106:8080" # taken from launch settings in epr-payment-facade
+      - "7166:8081" # taken from launch settings in epr-payment-facade
+    volumes:
+      - ./compose/certs/https:/https:ro
+      - ./compose/certs/init-container.sh:/init-container.sh:ro
+    entrypoint: [ "/init-container.sh" ]
+    command: [ "dotnet", "EPR.Payment.Facade.dll" ]
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "-k", "https://localhost:8081/admin/health" ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+      start_interval: 1s
+    profiles:
+      - packaging
+      - obligations
+      - regulator
+
+  epr-payment-service-db-init:
+    image: mcr.microsoft.com/mssql/server:2025-CU9-ubuntu-24.04
+    entrypoint: [ "/opt/mssql-tools18/bin/sqlcmd" ]
+    command: [ "-S", "sqledge,1433", "-U", "sa", "-P", "s4usag3s!", "-C",
+               "-Q", "IF NOT EXISTS (SELECT * FROM sys.databases WHERE name = N'EprPaymentService') CREATE DATABASE [EprPaymentService]" ]
+    depends_on:
+      sqledge:
+        condition: service_healthy
+    profiles:
+      - packaging
+      - obligations
+      - regulator
+
+  epr-payment-service-migrations:
+    pull_policy: always
+    image: devrwdinfac1401.azurecr.io/eprpaymentbackendrepository:${EPR_PAYMENT_SERVICE_MIGRATIONS:-main-latest-database-migrations}
+    # No command/entrypoint/volume overrides, deliberately - this mirrors the real deploy
+    # pipeline's "Docker run for migrations" step exactly (see azure-pipelines), which is just
+    # `docker run --rm -e SERVER=... -e PORT=... -e USER=... -e PASSWORD=... -e DATABASE=... <image>`
+    # with no extra args. That runs the image's own baked-in entrypoint/cmd - its own internal
+    # migrations.sql via its own internal run-migrations.sh, completely unmodified, so this
+    # container behaves exactly like a real environment's migration step. Local-only test data
+    # is a separate step below (epr-payment-service-seed), because the real pipeline has no
+    # equivalent of it.
+    depends_on:
+      sqledge:
+        condition: service_healthy
+      epr-payment-service-db-init:
+        condition: service_completed_successfully
+    environment:
+      SERVER: sqledge
+      PORT: 1433
+      USER: sa
+      PASSWORD: "s4usag3s!"
+      DATABASE: EprPaymentService
+    profiles:
+      - packaging
+      - obligations
+      - regulator
+
+  epr-payment-service-seed:
+    pull_policy: always
+    image: devrwdinfac1401.azurecr.io/eprpaymentbackendrepository:${EPR_PAYMENT_SERVICE_MIGRATIONS:-main-latest-database-migrations}
+    # Local-dev-only: seeds Northbridge Compliance Solutions Ltd's PayCal registration fee data
+    # so it survives a stack restart, matching the same SubmissionIds seeded into Cosmos/Synapse
+    # (see compose/epr-payment-service-migrations/seed.sql for why this must stay in sync with
+    # those). Runs after the real migrations step above completes, using our own run-migrations.sh
+    # purely to execute this one local file - the real pipeline has no equivalent of this step.
+    command: [ "/bin/bash", "/home/nonroot/sql/run-migrations.sh", "/home/nonroot/sql/seed.sql" ]
+    depends_on:
+      epr-payment-service-migrations:
+        condition: service_completed_successfully
+    volumes:
+      - ./compose/migrations/run-migrations.sh:/home/nonroot/sql/run-migrations.sh
+      - ./compose/epr-payment-service-migrations/seed.sql:/home/nonroot/sql/seed.sql
+    environment:
+      SERVER: sqledge
+      PORT: 1433
+      USER: sa
+      PASSWORD: "s4usag3s!"
+      DATABASE: EprPaymentService
+    profiles:
+      - packaging
+      - obligations
+      - regulator
+
+  epr-payment-service:
+    pull_policy: always
+    image: devrwdinfac1401.azurecr.io/eprpaymentbackendrepository:${EPR_PAYMENT_SERVICE:-main-latest}
+    depends_on:
+      sqledge:
+        condition: service_healthy
+      epr-payment-service-seed:
+        condition: service_completed_successfully
+      asb:
+        condition: service_healthy
+      azurite:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__PaymentConnectionString: "Data Source=sqledge,1433;User id=sa;Password=s4usag3s!;Initial Catalog=EprPaymentService;TrustServerCertificate=True"
+      StorageAccount__ConnectionString: "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;"
+      StorageAccount__RegistrationContainer: epr-antivirus-registration
+      ServiceBus__ConnectionString: "Endpoint=sb://asb-backend;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;"
+      ServiceBus__AdminConnectionString: "Endpoint=sb://asb-backend:5300;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;"
+      ServiceBus__RegistrationSubmittedForFeesCalculationTopicName: defra.epr.pom.registrationsubmittedforfeescalculation.local
+      ServiceBus__RegistrationSubmittedForFeesCalculationSubscriptionName: registration-submitted-payment-service
+      ServiceBus__RegistrationSubmittedForRegulatorApprovalTopicName: defra.epr.pom.registrationsubmittedforregulatorapproval.local
+      ServiceBus__RegistrationSubmittedForRegulatorApprovalSubscriptionName: reg-submitted-for-approval-payment-service
+      ServiceBus__RegulatorRegistrationDecisionTopicName: defra.epr.pom.regulatorregistrationdecision.local
+      ServiceBus__RegulatorRegistrationDecisionSubscriptionName: reg-regulator-decision-payment-service
+      FeatureManagement__EnableComplianceSchemeFees: "true"
+    ports:
+      - "5108:8080"
+    healthcheck:
+      test: [ "CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8080/admin/health" ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+      start_interval: 1s
+    profiles:
+      - packaging
+      - obligations
+      - regulator
+
+  epr-pom-api-web:
+    pull_policy: always
+    image: devrwdinfac1401.azurecr.io/apiwebrepository:${EPR_POM_API_WEB:-main-latest}
+    user: "0" # needed to elevate root user so cert can be trusted
+    depends_on:
+      redis:
+        condition: service_healthy
+      azurite:
+        condition: service_healthy
+      azurite-init:
+        condition: service_completed_successfully
+      epr-prn-common-backend:
+        condition: service_started
+      epr-common-data-api:
+        condition: service_started
+      waste-obligations:
+        condition: service_started
+      wiremock:
+        condition: service_started
+      trade-antivirus-mock:
+        condition: service_started
+      epr-payment-facade:
+        condition: service_started
+      managed-identity-mock:
+        condition: service_started
+    environment:
+      ASPNETCORE_URLS: http://+:8080;https://+:8081
+      ASPNETCORE_Kestrel__Certificates__Default__Path: /https/aspnetapp.pfx
+      ASPNETCORE_Kestrel__Certificates__Default__Password: password
+      ASPNETCORE_ENVIRONMENT: Development
+      Logging__LogLevel__Microsoft.AspNetCore: Information
+      AzureAdB2C__ClientId: 0ff4a0dc-aa85-4b9f-858b-851dbfe7c671
+      AzureADB2C__Instance: https://AZDCUSPOC2.b2clogin.com
+      AzureADB2C__Domain: AZDCUSPOC2.onmicrosoft.com
+      AzureAdB2C__SignUpSignInPolicyId: B2C_1A_EPR_SignUpSignIn
+      PrnServiceApi__BaseUrl: http://epr-prn-common-backend:8080
+      # PrnServiceApi__ClientId of ce0071ca-d85f-48af-8bfa-025189324054 skipped to avoid DefaultCredentials failure
+      Redis__ConnectionString: redis:6379
+      AccountApi__BaseUrl: https://epr-backend-account-microservice:8081
+      # AccountApi__ClientId of d71ae4ca-49e0-46b9-bc49-71e00deb5005 skipped to avoid DefaultCredentials failure
+      LoggingApi__BaseUrl: http://wiremock
+      SubmissionStatusApi__BaseUrl: https://epr-pom-api-submission-status:8081
+      CommonDataApi__BaseUrl: http://epr-common-data-api:8080
+      WasteObligations__TokenEndpoint: http://wiremock/oauth2/v2.0/token
+      WasteObligations__ClientId: epr-pom-api-web
+      WasteObligations__ClientSecret: secret
+      WasteObligations__BaseAddress: http://waste-obligations:8080/
+      AntivirusApi__BaseUrl: http://trade-antivirus-mock:8080
+      AntivirusApi__EnableDirectAccess: "true"
+      AntivirusApi__Timeout: "300"
+      PaymentService__BaseUrl: https://epr-payment-facade:8081
+      # Was previously skipped ("to avoid DefaultCredentials failure") because setting ClientId
+      # without IDENTITY_ENDPOINT makes DefaultAzureCredential try real credential sources (IMDS
+      # etc.) and time out locally. epr-payment-facade's fee-calculation-details endpoint now
+      # requires an authenticated caller (previously unexercised via this code path), so both are
+      # set together here, mirroring the same IDENTITY_ENDPOINT/IDENTITY_HEADER pattern
+      # epr-payment-facade itself uses for its own outbound calls to epr-payment-service.
+      PaymentService__ClientId: 2d65c8a2-66f0-4a7e-9edc-f31004a74b47
+      IDENTITY_ENDPOINT: http://managed-identity-mock:8080/token
+      IDENTITY_HEADER: local-dev-not-validated
+      StorageAccount__ConnectionString: "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;"
+      StorageAccount__PomContainer: epr-antivirus-pom
+      StorageAccount__RegistrationContainer: epr-antivirus-registration
+    ports:
+      - "5291:8080" # taken from launch settings in epr-pom-api-web
+      - "7265:8081" # taken from launch settings in epr-pom-api-web
+    volumes:
+      - ./compose/certs/https:/https:ro
+      - ./compose/certs/init-container.sh:/init-container.sh:ro
+    entrypoint: [ "/init-container.sh" ]
+    command: [ "dotnet", "WebApiGateway.Api.dll" ]
+    healthcheck:
+      test: [ "CMD-SHELL", "SSL_CERT_FILE=/usr/local/share/ca-certificates/epr-local-root-ca.crt wget --quiet --tries=1 --spider https://localhost:8081/admin/health" ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+      start_interval: 1s
+    profiles:
+      - packaging
+      - obligations
+
+  trade-antivirus-mock:
+    pull_policy: never
+    build:
+      context: ./mocks/TradeAntivirusApi.Mock
+    depends_on:
+      asb:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      ServiceBus__ConnectionString: "Endpoint=sb://asb-backend;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;"
+      ServiceBus__TopicName: defra.epr.antivirus.scanresult.local
+      VirusFilenamePattern: virus
+      ScanDelaySeconds: "1"
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:8080/health" ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+      start_interval: 1s
+    profiles:
+      - packaging
+      - obligations
+
+  epr-pom-api-submission-status:
+    pull_policy: always
+    image: devrwdinfac1401.azurecr.io/submissionstatusrepository:${EPR_POM_SUBMISSION_STATUS:-main-latest}
+    user: "0" # needed to elevate root user so cert can be trusted
+    depends_on:
+      redis:
+        condition: service_healthy
+      asb:
+        condition: service_healthy
+      cosmosdb-emulator-init:
+        condition: service_completed_successfully
+    environment:
+      ASPNETCORE_URLS: http://+:8080;https://+:8081
+      ASPNETCORE_Kestrel__Certificates__Default__Path: /https/aspnetapp.pfx
+      ASPNETCORE_Kestrel__Certificates__Default__Password: password
+      ASPNETCORE_ENVIRONMENT: Development
+      Logging__LogLevel__Microsoft.AspNetCore: Information
+      ConnectionStrings__REDIS_CONNECTION: redis:6379
+      LoggingApi__BaseUrl: http://wiremock
+      Database__ConnectionString: https://cosmosdb-emulator:8081/
+      Database__AccountKey: "C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw=="
+      Database__Name: SubmissionDB
+      Database__IgnoreCertificateErrors: "true"
+      ServiceBus__ConnectionString: "Endpoint=sb://asb-backend;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;"
+      ServiceBus__AdminConnectionString: "Endpoint=sb://asb-backend:5300;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;"
+      ServiceBus__RegistrationSubmittedForFeesCalculationTopicName: defra.epr.pom.registrationsubmittedforfeescalculation.local
+      ServiceBus__RegistrationSubmittedForRegulatorApprovalTopicName: defra.epr.pom.registrationsubmittedforregulatorapproval.local
+      ServiceBus__RegulatorRegistrationDecisionTopicName: defra.epr.pom.regulatorregistrationdecision.local
+    ports:
+      - "5167:8080" # taken from launch settings in epr-pom-api-web
+      - "7206:8081" # taken from launch settings in epr-pom-api-web
+    volumes:
+      - ./compose/certs/https:/https:ro
+      - ./compose/certs/init-container.sh:/init-container.sh:ro
+    entrypoint: [ "/init-container.sh" ]
+    command: [ "dotnet", "EPR.SubmissionMicroservice.API.dll" ]
+    healthcheck:
+      test: [ "CMD-SHELL", "SSL_CERT_FILE=/usr/local/share/ca-certificates/epr-local-root-ca.crt wget --quiet --tries=1 --spider https://localhost:8081/admin/health" ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+      start_interval: 1s
+    profiles:
+      - packaging
+      - obligations
+      - regulator
+
+  epr-anti-virus-function-app:
+    pull_policy: always
+    image: devrwdinfac1401.azurecr.io/antivirusrepository:${EPR_ANTIVIRUS_FUNCTION:-main-latest}
+    user: "0" # needed to elevate root user so cert can be trusted
+    depends_on:
+      asb:
+        condition: service_healthy
+      azurite:
+        condition: service_healthy
+      azurite-init:
+        condition: service_completed_successfully
+      wiremock:
+        condition: service_started
+      epr-pom-api-submission-status:
+        condition: service_healthy
+      trade-antivirus-mock:
+        condition: service_healthy
+    volumes:
+      - ./compose/azure-functions/host.fake:/azure-functions-host/Secrets/host.json
+      - ./compose/certs/https:/https:ro
+      - ./compose/certs/init-container.sh:/init-container.sh:ro
+    entrypoint: [ "/init-container.sh" ]
+    command: [ "/opt/startup/start_nonappservice.sh" ]
+    environment:
+      FUNCTIONS_WORKER_RUNTIME: dotnet-isolated
+      AzureWebJobsStorage: "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;QueueEndpoint=http://azurite:10001/devstoreaccount1;"
+      SubmissionApi__BaseUrl: https://epr-pom-api-submission-status:8081
+      ServiceBus__ConnectionString: "Endpoint=sb://asb-backend;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;"
+      ServiceBus__PomUploadQueueName: defra.epr.antivirus.pomupload.local
+      ServiceBus__RegistrationDataQueueName: defra.epr.antivirus.registrationdata.local
+      BlobStorage__ConnectionString: "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;"
+      BlobStorage__PomContainerName: epr-antivirus-pom
+      BlobStorage__RegistrationContainerName: epr-antivirus-registration
+      BlobStorage__SubsidiaryContainerName: epr-antivirus-subsidiary
+      BlobStorage__AccreditationContainerName: epr-antivirus-accreditation
+      TradeAntivirusApi__BaseUrl: http://trade-antivirus-mock:8080
+      TradeAntivirusApi__EnableDirectAccess: "true"
+      TradeAntivirusApi__Timeout: "300"
+      TradeAntivirusApi__SubscriptionKey: not-used-locally
+      TradeAntivirusApi__Scope: not-used-locally
+      TradeAntivirusApi__TenantId: not-used-locally
+      TradeAntivirusApi__ClientId: not-used-locally
+      TradeAntivirusApi__ClientSecret: not-used-locally
+      TradeAntivirusServiceBus__ConnectionString: "Endpoint=sb://asb-backend;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;"
+      TradeAntivirusServiceBus__AntivirusTopicName: defra.epr.antivirus.scanresult.local
+      TradeAntivirusServiceBus__SubscriptionName: epr-anti-virus-function-app
+      LoggingApi__BaseUrl: http://wiremock
+      FeatureManagement__EnableRegistrationRowValidation: "true"
+    healthcheck:
+      # Azure Functions' isolated-worker host doesn't expose an unauthenticated health
+      # endpoint locally (its own /admin/host/status requires Bearer auth we don't have).
+      # This only confirms the Kestrel host is up and responding - not that the Service
+      # Bus trigger/subscription setup has finished. Check logs for "Service bus
+      # subscription ... is ready" if you need to be sure it's actually consuming messages.
+      test: [ "CMD", "curl", "-s", "-o", "/dev/null", "http://localhost:80/admin/host/status" ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+      start_interval: 1s
+    profiles:
+      - packaging
+
+  epr-registration-validation-function-app:
+    pull_policy: always
+    image: devrwdinfac1401.azurecr.io/registrationvalidationrepository:${EPR_REGISTRATION_VALIDATION_FUNCTION:-main-latest}
+    user: "0" # needed to elevate root user so cert can be trusted
+    depends_on:
+      asb:
+        condition: service_healthy
+      azurite:
+        condition: service_healthy
+      azurite-init:
+        condition: service_completed_successfully
+      wiremock:
+        condition: service_started
+      epr-pom-api-submission-status:
+        condition: service_healthy
+      epr-backend-account-validationdata-api:
+        condition: service_healthy
+    volumes:
+      - ./compose/azure-functions/host.fake:/azure-functions-host/Secrets/host.json
+      - ./compose/certs/https:/https:ro
+      - ./compose/certs/init-container.sh:/init-container.sh:ro
+    entrypoint: [ "/init-container.sh" ]
+    command: [ "/opt/startup/start_nonappservice.sh" ]
+    environment:
+      FUNCTIONS_WORKER_RUNTIME: dotnet-isolated
+      AzureWebJobsStorage: "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;QueueEndpoint=http://azurite:10001/devstoreaccount1;"
+      ServiceBus__ConnectionString: "Endpoint=sb://asb-backend;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;"
+      ServiceBus__UploadQueueName: defra.epr.antivirus.registrationdata.local
+      StorageAccount__ConnectionString: "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;"
+      StorageAccount__BlobContainerName: epr-antivirus-registration
+      SubmissionApi__BaseUrl: https://epr-pom-api-submission-status:8081
+      CompanyDetailsApi__BaseUrl: http://epr-backend-account-validationdata-api:80
+      CompanyDetailsApi__Timeout: "10"
+      FeatureManagement__EnableAdditionalValidationForJoinerLeaverColumns: "false"
+      FeatureManagement__EnableBrandPartnerDataRowValidation: "true"
+      FeatureManagement__EnableBrandPartnerCrossFileValidation: "true"
+      FeatureManagement__EnableClosedLoopRegistrationColumn: "true"
+      # Switches on the company-details cross-check against
+      # epr-backend-account-validationdata-api: every uploaded row's organisation_id must match an
+      # Organisations.ReferenceNumber, and its companies_house_number must match that organisation's
+      # CompaniesHouseNumber. Rows that fail get error 882 (unknown organisation id) or 861 (Companies
+      # House number mismatch). This is what makes the four company-details endpoints fire - with it
+      # off, the client exists but is never called. AND-gated in
+      # RegistrationService.IsCompanyDetailsDataValidationEnabledAsync with EnableRowValidation and
+      # EnableOrganisationDataRowValidation, so both of those must stay true below.
+      #
+      # Deliberately no CompanyDetailsApi__ClientId: its authorisation handler only reaches for
+      # DefaultAzureCredential when that value is non-empty, and the local API is anonymous-auth, so
+      # setting one would break every call.
+      FeatureManagement__EnableCompanyDetailsValidation: "true"
+      FeatureManagement__EnableLeaverCodeValidation: "true"
+      FeatureManagement__EnableOrganisationDataRowValidation: "true"
+      FeatureManagement__EnableOrganisationSizeFieldValidation: "true"
+      FeatureManagement__EnableRowValidation: "true"
+      FeatureManagement__EnableStatusCodeColumn: "false"
+      FeatureManagement__EnableSubsidiaryValidation: "true"
+      FeatureManagement__EnableSubsidiaryJoinerAndLeaverColumns: "true"
+    healthcheck:
+      # Same caveat as epr-anti-virus-function-app: confirms the host is up and
+      # responding, not that its Service Bus consumer has finished starting.
+      test: [ "CMD", "curl", "-s", "-o", "/dev/null", "http://localhost:80/admin/host/status" ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+      start_interval: 1s
+    profiles:
+      - packaging
+
+  epr-pom-func-submission-check-splitter:
+    pull_policy: always
+    image: devrwdinfac1401.azurecr.io/submissionchecksplitterrepository:${EPR_SUBMISSION_CHECK_SPLITTER:-main-latest}
+    user: "0" # needed to elevate root user so cert can be trusted
+    depends_on:
+      asb:
+        condition: service_healthy
+      azurite:
+        condition: service_healthy
+      azurite-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      epr-pom-api-submission-status:
+        condition: service_healthy
+      epr-backend-account-validationdata-api:
+        condition: service_healthy
+    volumes:
+      - ./compose/azure-functions/host.fake:/azure-functions-host/Secrets/host.json
+      - ./compose/certs/https:/https:ro
+      - ./compose/certs/init-container.sh:/init-container.sh:ro
+    entrypoint: [ "/init-container.sh" ]
+    command: [ "/opt/startup/start_nonappservice.sh" ]
+    environment:
+      FUNCTIONS_WORKER_RUNTIME: dotnet-isolated
+      AzureWebJobsStorage: "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;QueueEndpoint=http://azurite:10001/devstoreaccount1;"
+      ServiceBus__ConnectionString: "Endpoint=sb://asb-backend;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;"
+      ServiceBus__UploadQueueName: defra.epr.antivirus.pomupload.local
+      ServiceBus__SplitQueueName: defra.epr.pom.producervalidation.local
+      StorageAccount__ConnectionString: "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;"
+      StorageAccount__PomBlobContainerName: epr-antivirus-pom
+      SubmissionApi__BaseUrl: https://epr-pom-api-submission-status:8081
+      ValidationDataApi__BaseUrl: http://epr-backend-account-validationdata-api:80
+      ValidationDataApi__IsEnabled: "true"
+      ValidationDataApi__Timeout: "10"
+      Redis__ConnectionString: redis:6379
+      Validation__MaxIssuesToProcess: "1000"
+      CsvDataFile__EnableTransitionalPackagingUnitsColumn: "true"
+      CsvDataFile__EnableRecyclabilityRatingColumn: "true"
+    healthcheck:
+      # Same caveat as epr-anti-virus-function-app: confirms the host is up and
+      # responding, not that its Service Bus consumer has finished starting.
+      test: [ "CMD", "curl", "-s", "-o", "/dev/null", "http://localhost:80/admin/host/status" ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+      start_interval: 1s
+    profiles:
+      - packaging
+
+  epr-pom-func-producer-validation:
+    pull_policy: always
+    image: devrwdinfac1401.azurecr.io/producervalidationrepository:${EPR_PRODUCER_VALIDATION_FUNCTION:-main-latest}
+    user: "0" # needed to elevate root user so cert can be trusted
+    depends_on:
+      asb:
+        condition: service_healthy
+      azurite:
+        condition: service_healthy
+      azurite-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      epr-pom-api-submission-status:
+        condition: service_healthy
+      epr-backend-account-validationdata-api:
+        condition: service_healthy
+    volumes:
+      - ./compose/azure-functions/host.fake:/azure-functions-host/Secrets/host.json
+      - ./compose/certs/https:/https:ro
+      - ./compose/certs/init-container.sh:/init-container.sh:ro
+    entrypoint: [ "/init-container.sh" ]
+    command: [ "/opt/startup/start_nonappservice.sh" ]
+    environment:
+      FUNCTIONS_WORKER_RUNTIME: dotnet-isolated
+      AzureWebJobsStorage: "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;QueueEndpoint=http://azurite:10001/devstoreaccount1;"
+      ServiceBus__ConnectionString: "Endpoint=sb://asb-backend;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;"
+      ServiceBus__SplitQueueName: defra.epr.pom.producervalidation.local
+      Redis__ConnectionString: redis:6379
+      SubmissionApi__BaseUrl: https://epr-pom-api-submission-status:8081
+      CompanyDetailsApi__BaseUrl: http://epr-backend-account-validationdata-api:80
+      CompanyDetailsApi__Timeout: "10"
+      StorageAccount__PomContainer: epr-antivirus-pom
+      HttpEndpoint__Enabled: "true"
+      Validation__Disabled: "false"
+      Validation__MaxIssuesToProcess: "1000"
+      FeatureManagement__EnableSubsidiaryValidationPom: "true"
+    ports:
+      - "7288:80" # taken from launch settings in EPR.ProducerContentValidation.FunctionApp; also serves the Postman-testable HTTP endpoint (HttpEndpoint__Enabled)
+    healthcheck:
+      # Same caveat as epr-anti-virus-function-app: confirms the host is up and
+      # responding, not that its Service Bus consumer has finished starting.
+      test: [ "CMD", "curl", "-s", "-o", "/dev/null", "http://localhost:80/admin/host/status" ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+      start_interval: 1s
+    profiles:
+      - packaging
+
+  # Consumer for subsidiary bulk-upload CSVs. epr-anti-virus-function-app deliberately does not
+  # publish a Service Bus message for SubmissionType.Subsidiary (see AntiVirusService.ProcessFileAsync
+  # in that repo) - instead it uploads the clean file straight to blob storage, and this function's
+  # BulkUploadFunction picks it up via a BlobTrigger on BlobStorage__SubsidiaryContainerName. Without
+  # this service, subsidiary uploads pass antivirus but the frontend polls forever because nothing
+  # ever advances the "Subsidiary bulk upload progress" Redis key past "Uploading".
+  epr-subsidiary-func-bulk-upload:
+    pull_policy: always
+    image: devrwdinfac1401.azurecr.io/subsidiaryuploadrepository:${EPR_SUBSIDIARY_BULK_UPLOAD_FUNCTION:-main-latest}
+    user: "0" # needed to elevate root user so cert can be trusted
+    depends_on:
+      azurite:
+        condition: service_healthy
+      azurite-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      epr-pom-api-submission-status:
+        condition: service_healthy
+      epr-backend-account-microservice:
+        condition: service_healthy
+      trade-antivirus-mock:
+        condition: service_started
+      wiremock:
+        condition: service_started
+    volumes:
+      - ./compose/azure-functions/host.fake:/azure-functions-host/Secrets/host.json
+      - ./compose/certs/https:/https:ro
+      - ./compose/certs/init-container.sh:/init-container.sh:ro
+    entrypoint: [ "/init-container.sh" ]
+    command: [ "/opt/startup/start_nonappservice.sh" ]
+    environment:
+      FUNCTIONS_WORKER_RUNTIME: dotnet-isolated
+      AzureWebJobsStorage: "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;QueueEndpoint=http://azurite:10001/devstoreaccount1;TableEndpoint=http://azurite:10002/devstoreaccount1;"
+      BlobStorage__ConnectionString: "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;QueueEndpoint=http://azurite:10001/devstoreaccount1;TableEndpoint=http://azurite:10002/devstoreaccount1;"
+      BlobStorage__SubsidiaryContainerName: epr-antivirus-subsidiary
+      BlobStorage__CompaniesHouseContainerName: subsidiary-companies-house-upload-container
+      TableStorage__ConnectionString: "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;QueueEndpoint=http://azurite:10001/devstoreaccount1;TableEndpoint=http://azurite:10002/devstoreaccount1;"
+      TableStorage__CompaniesHouseOfflineDataTableName: CompaniesHouseData
+      Redis__ConnectionString: redis:6379
+      Redis__TimeToLiveInMinutes: "720"
+      SubmissionApi__BaseUrl: https://epr-pom-api-submission-status:8081
+      ApiConfig__SubsidiaryServiceBaseUrl: https://epr-backend-account-microservice:8081/
+      ApiConfig__UseDirectCompaniesHouseLookup: "true"
+      # Pointed at wiremock instead of the real Companies House API - no live CH credentials
+      # are available locally, so CompaniesHouseDataProvider.SetCompaniesHouseData would otherwise
+      # fail every row with "Unexpected error when retrieving data from Companies House". The
+      # compose/wiremock/mappings/companies-house-lookup.json stub matches any GET /company/{number}
+      # and always returns a synthetic-but-valid company record, echoing back the requested number.
+      ApiConfig__CompaniesHouseDirectBaseUri: http://wiremock/
+      ApiConfig__CompaniesHouseDirectApiKey: not-used-locally
+      ApiConfig__Timeout: "30"
+      ApiConfig__RetryPolicyMaxRetries: "3"
+      ApiConfig__RetryPolicyInitialWaitTime: "1"
+      ApiConfig__RetryPolicyTooManyAttemptsMaxRetries: "3"
+      ApiConfig__RetryPolicyTooManyAttemptsWaitTime: "10"
+      AntivirusApi__BaseUrl: http://trade-antivirus-mock:8080
+      AntivirusApi__TenantId: not-used-locally
+      AntivirusApi__ClientId: not-used-locally
+      AntivirusApi__ClientSecret: not-used-locally
+      AntivirusApi__Scope: not-used-locally
+      AntivirusApi__SubscriptionKey: not-used-locally
+      FeatureManagement__EnableSubsidiaryUploadJoinerColumns: "false"
+      FeatureManagement__EnableSubsidiaryNationColumn: "true"
+    healthcheck:
+      test: [ "CMD", "curl", "-s", "-o", "/dev/null", "http://localhost:80/admin/host/status" ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+      start_interval: 1s
+    profiles:
+      - packaging
+
+  epr-prn-integration-function:
+    pull_policy: always
+    image: devrwdinfac1401.azurecr.io/eprintegrationfunctionrepository:${EPR_PRN_INTEGRATION_FUNCTION:-main-latest}
+    depends_on:
+      asb:
+        condition: service_healthy
+      azurite:
+        condition: service_healthy
+      wiremock:
+        condition: service_started
+    volumes:
+      - ./compose/azure-functions/host.fake:/azure-functions-host/Secrets/host.json
+    environment:
+      FeatureManagement__RunIntegration: "true"
+      FeatureManagement__RunUpdateProducers: "true"
+      FeatureManagement__RunReconciliation: "true"
+      IsRunningLocally: "true"
+      DefaultLastRunDate: "2024-01-01"
+      FUNCTIONS_WORKER_RUNTIME: "dotnet-isolated"
+      HOST: "localhost"
+      UpdateProducersTrigger: "1,31 0-7 * * *"
+      UpdatePrnsTrigger: "0 0 18 * * 1-5"
+      FetchNpwdIssuedPrns__Schedule: "0 0 18 * * 1-5"
+      EmailNpwdReconciliationTrigger: "0 0 18 * * 1-5"
+      ProducersContext: "https://fat.npwd.org.uk/odata/Producers/$$delta"
+      PrnsContext: "https://fat.npwd.org.uk/odata/PRNs/$$delta"
+      Service__AccountBaseUrl: "http://wiremock"
+      Service__AccountClientId: ""
+      Service__AccountEndPointName: "api/organisations"
+      Service__TimeoutSeconds: "100"
+      Service__PrnBaseUrl: "http://wiremock"
+      Service__PrnEndPointName: "api/v1/prn"
+      Service__PrnEndPointNameV2: "api/v2"
+      Service__ClientId: ""
+      Service__CommonDataServiceBaseUrl: "http://wiremock"
+      Service__CommonDataServiceEndPointName: "api/producer-details"
+      ServiceBus__FullyQualifiedNamespace: "asb-backend:5300"
+      ServiceBus__FetchPrnQueueName: "defra.epr.npwd.integration.fetchprn.local"
+      ServiceBus__ErrorPrnQueue: "defra.epr.npwd.integration.errorqueue.local"
+      ServiceBus__FetchPrnDeltaSyncQueueName: "defra.npwd.integration.lastsuccessfulrun.fetchprn.local"
+      ServiceBus__UpdateProducerDeltaSyncQueueName: "defra.npwd.integration.lastsuccessfulrun.updateproducer.local"
+      ServiceBus__UpdatePrnDeltaSyncQueueName: "defra.npwd.integration.lastsuccessfulrun.updateprn.local"
+      ServiceBus__MaxWaitTimeInSeconds: "1"
+      ServiceBus__ConnectionString: "Endpoint=sb://asb-backend;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;"
+      ServiceBus__TransportType: "AmqpTcp"
+      MessagingConfig__Bypass: true
+      MessagingConfig__ApiKey: ""
+      MessagingConfig__PrnTemplateId: "a43a573c-3367-4aa2-b9ac-6b347ce8bf32"
+      MessagingConfig__PERNTemplateId: "24925202-125b-4b85-b54a-9f3100301eb4"
+      MessagingConfig__ErrorMessagesTemplateId: "4e67b91b-b010-4d39-a0ea-ecb7e5e77b25"
+      MessagingConfig__NpwdEmailTemplateId: "4e67b91b-b010-4d39-a0ea-ecb7e5e77b25"
+      MessagingConfig__NpwdEmail: "npwd.support@fake.domain.co.uk"
+      MessagingConfig__NpwdValidationErrorsTemplateId: "66bf9f5e-82d3-4f43-8b25-50d6a138a7ef"
+      MessagingConfig__NpwdReconcileIssuedPrnsTemplateId: "3f28cb69-4703-46c6-902f-9350aaeebc87"
+      MessagingConfig__NpwdReconcileUpdatedOrganisationsTemplateId: "07e89bba-7f0e-47f3-a96d-9fbcd923f9ee"
+      MessagingConfig__NpwdCancelledPrnsNotificationTemplateId: "52ec5cdb-ab29-475e-82d5-f5841f016066"
+      MessagingConfig__NpwdReconcileUpdatedPrnsTemplateId: "a1b81df4-560e-4034-a3cc-282d00ee2959"
+      ApiCallsRetryConfig__WaitTimeBetweenRetryInSecs: "2"
+      ApiCallsRetryConfig__MaxAttempts: "3"
+      NpwdIntegration__BaseUrl: "http://wiremock"
+      NpwdIntegration__ClientId: ""
+      NpwdIntegration__ClientSecret: ""
+      NpwdIntegration__Scope: ""
+      NpwdIntegration__AccessTokenUrl: ""
+      NpwdIntegration__Authority: ""
+      NpwdIntegration__TimeoutSeconds: "5"
+      AppInsightsConfig__ResourceId: ""
+      FetchNpwdPrnsPollingLagSeconds: "60"
+      UpdatePrnsMaxRows: "100"
+      UpdateProducersBatchSize: "100"
+      WasteOrganisationsApi__BaseUrl: "http://wiremock"
+      WasteOrganisationsApi__ClientId: "dummy-client-id"
+      WasteOrganisationsApi__ClientSecret: "dummy-client-secret"
+      WasteOrganisationsApi__AccessTokenUrl: "http://wiremock/cognito/oauth/token"
+      WasteOrganisationsApi__TimeoutSeconds: "5"
+      WasteOrganisationsApi__RetryAttempts: "3"
+      WasteOrganisationsApi__RetryDelaySeconds: "1"
+      UpdateWasteOrganisations__Trigger: "1,31 0-7 * * *"
+      UpdateWasteOrganisations__DefaultStartDate: "2024-01-01"
+      FetchRrepwIssuedPrns__Trigger: "0 0 19 * * 1-5"
+      FetchRrepwIssuedPrns__DefaultStartDate: "2024-01-01"
+      RrepwApi__BaseUrl: "http://wiremock"
+      RrepwApi__ClientId: "dummy-client-id"
+      RrepwApi__ClientSecret: "dummy-client-secret"
+      RrepwApi__AccessTokenUrl: "http://wiremock/cognito/oauth/token"
+      RrepwApi__TimeoutSeconds: "5"
+      RrepwApi__RetryAttempts: "3"
+      RrepwApi__RetryDelaySeconds: "1"
+      AzureWebJobsStorage: "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;QueueEndpoint=http://azurite:10001/devstoreaccount1;"
+      AzureWebJobsSecretStorageType: "files"
+    ports:
+      - "7234:80"
+    healthcheck:
+      test: [ "CMD-SHELL", "timeout 2 bash -c '</dev/tcp/localhost/80' || exit 1" ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+      start_interval: 1s
+    profiles:
+      - unknown
+
+  epr-prn-obligationcalculations-function:
+    pull_policy: always
+    image: devrwdinfac1401.azurecr.io/eprobligationcalcrepository:${EPR_PRN_OBLIGATIONCALCULATIONS_FUNCTION:-main-latest}
+    depends_on:
+      asb:
+        condition: service_healthy
+      azurite:
+        condition: service_healthy
+      wiremock:
+        condition: service_started
+      epr-common-data-api:
+        condition: service_healthy
+    volumes:
+      - ./compose/azure-functions/host.fake:/azure-functions-host/Secrets/host.json
+    environment:
+      Logging__LogLevel__Azure.Core: Warning
+      Logging__LogLevel__Microsoft: Information
+      Logging__LogLevel__System: Information
+      ApplicationConfig__DefaultRunDate: "2025-11-01"
+      ApplicationConfig__LogPrefix: "[EPR.PRN.ObligationCalculation]"
+      ApplicationConfig__FunctionIsEnabled: true
+      AzureWebJobsStorage: "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;QueueEndpoint=http://azurite:10001/devstoreaccount1;"
+      AzureWebJobsSecretStorageType: "files"
+      FUNCTIONS_WORKER_RUNTIME: "dotnet-isolated"
+      PrnServiceApi__BaseUrl: "http://epr-prn-common-backend:8080"
+      PrnServiceApi__LogPrefix: "[EPR.PRN.ObligationCalculation]"
+      PrnServiceApi__TimeoutFromSeconds: 360
+      PrnServiceApi__PrnCalculateEndPoint: "api/v1/prn/organisation/{0}/calculate"
+      SubmissionsServiceApi__BaseUrl: "http://epr-common-data-api:8080"
+      SubmissionsServiceApi__LogPrefix: "[EPR.PRN.ObligationCalculation]"
+      SubmissionsServiceApi__TimeoutFromSeconds: 360
+      SubmissionsServiceApi__SubmissionsEndPoint: "api/submissions/v1/pom/approved/"
+      StoreApprovedSubmissions__Schedule: "0 0 10 * * *"
+      ServiceBus__LogPrefix: "[EPR.PRN.ObligationCalculation]"
+      ServiceBus__ObligationLastSuccessfulRunQueueName: defra.epr.obligationlastsuccessfulrun.local
+      ServiceBus__ObligationQueueName: defra.epr.obligation.local
+      ServiceBus: "Endpoint=sb://asb-backend;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;"
+      ServiceBus__ConnectionString: "Endpoint=sb://asb-backend;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;"
+    ports:
+      - "7234:80" # need to consider running two functions at the same time
+    healthcheck:
+      test: [ "CMD-SHELL", "timeout 2 bash -c '</dev/tcp/localhost/80' || exit 1" ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+      start_interval: 1s
+    profiles:
+      - obligations
