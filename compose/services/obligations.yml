@@ -1,0 +1,464 @@
+services:
+  waste-organisations:
+    image: defradigital/waste-organisations:${WASTE_ORGANISATIONS:-latest}
+    pull_policy: always
+    depends_on:
+      mongodb:
+        condition: service_started
+      postgres-init:
+        condition: service_completed_successfully
+    env_file:
+      - 'compose/cdp/aws.env'
+      - 'compose/cdp/dotnet-service.env'
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      Mongo__DatabaseUri: mongodb://mongodb:27017/
+      Postgres__DefaultHost: postgres
+      Acl__Clients__Developer__Type: ApiKey
+      Acl__Clients__Developer__Secret: developer-pwd
+      Acl__Clients__Developer__Scopes__0: read
+      Acl__Clients__Developer__Scopes__1: write
+      Acl__Clients__waste-obligations__Type: ApiKey
+      Acl__Clients__waste-obligations__Secret: waste-obligations-pwd
+      Acl__Clients__waste-obligations__Scopes__0: read
+      Acl__Clients__waste-obligations-frontend__Type: ApiKey
+      Acl__Clients__waste-obligations-frontend__Secret: waste-obligations-frontend-pwd
+      Acl__Clients__waste-obligations-frontend__Scopes__0: read
+      Acl__Clients__waste-packaging-regulators-fe__Type: ApiKey
+      Acl__Clients__waste-packaging-regulators-fe__Secret: waste-packaging-regulators-fe-pwd
+      Acl__Clients__waste-packaging-regulators-fe__Scopes__0: read
+      Acl__Clients__waste-organisations-seed__Type: ApiKey
+      Acl__Clients__waste-organisations-seed__Secret: waste-organisations-seed-pwd
+      Acl__Clients__waste-organisations-seed__Scopes__0: read
+      Acl__Clients__waste-organisations-seed__Scopes__1: write
+    ports:
+      - "8006:8080"
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:8080/health" ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+      start_interval: 1s
+    profiles:
+      # packaging needs this: epr-pom-api-web CSOC calls waste-obligations, which calls waste-organisations
+      - packaging
+      - obligations
+      - regulator
+
+  waste-organisations-seed:
+    image: node:22.23.4-alpine
+    depends_on:
+      waste-organisations:
+        condition: service_healthy
+    volumes:
+      - ./compose/waste-organisations-seed/payloads:/payloads:ro
+      - ./compose/waste-organisations-seed/seed.mjs:/seed.mjs:ro
+    entrypoint: [ "node", "/seed.mjs" ]
+    profiles:
+      - packaging
+      - obligations
+      - regulator
+
+  waste-obligations-seed:
+    image: node:22.23.4-alpine
+    depends_on:
+      waste-obligations:
+        condition: service_healthy
+      waste-organisations-seed:
+        condition: service_completed_successfully
+    volumes:
+      - ./compose/waste-obligations-seed/payloads:/payloads:ro
+      - ./compose/waste-obligations-seed/seed.mjs:/seed.mjs:ro
+    entrypoint: [ "node", "/seed.mjs" ]
+    profiles:
+      - packaging
+      - obligations
+      - regulator
+
+  waste-organisations-stub:
+    image: defradigital/waste-organisations-stub:${WASTE_ORGANISATIONS_STUB:-latest}
+    pull_policy: always
+    env_file:
+      - 'compose/cdp/aws.env'
+      - 'compose/cdp/dotnet-service.env'
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+    ports:
+      - "8012:8080"
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:8080/health" ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+      start_interval: 1s
+    profiles:
+      - obligations
+
+  waste-obligations:
+    image: defradigital/waste-obligations:${WASTE_OBLIGATIONS:-latest}
+    pull_policy: always
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      floci:
+        condition: service_healthy
+      floci-init:
+        condition: service_completed_successfully
+      wiremock:
+        condition: service_healthy
+      epr-prn-common-backend:
+        condition: service_healthy
+      waste-organisations:
+        condition: service_healthy
+      waste-submit-reg-packaging-api:
+        condition: service_healthy
+    env_file:
+      - 'compose/cdp/aws.env'
+      - 'compose/cdp/dotnet-service.env'
+    environment:
+      # HTTPS on 8081 for callers that only send credentials over TLS (waste-case-intake-processor); 8080 stays.
+      ASPNETCORE_URLS: http://+:8080;https://+:8081
+      ASPNETCORE_Kestrel__Certificates__Default__Path: /https/aspnetapp.pfx
+      ASPNETCORE_Kestrel__Certificates__Default__Password: password
+      Mongo__DatabaseUri: mongodb://mongodb:27017/?replicaSet=rs0&directConnection=true&readPreference=secondaryPreferred
+      AWS_ENDPOINT_URL: http://floci:4566
+      AWS__AuthenticationRegion: eu-west-2
+      AWS__ServiceURL: http://floci:4566
+      AWS_EMF_ENABLED: false
+      AWS_EMF_ENVIRONMENT: Local
+      AnalyticsAuditEventProcessor__ProcessingEnabled: true
+      AnalyticsAuditEventProcessor__ProcessName: analytics
+      AnalyticsAuditEventProcessor__TopicArn: arn:aws:sns:eu-west-2:000000000000:waste_obligations_analytics_events
+      AnalyticsAuditEventProcessor__PollIntervalSeconds: 1
+      AnalyticsAuditEventProcessor__PollJitterSeconds: 0
+      AnalyticsAuditEventConsumer__QueueUrl: http://floci:4566/000000000000/waste_obligations_analytics_events_queue
+      Acl__Clients__Developer__Type: ApiKey
+      Acl__Clients__Developer__Secret: developer-pwd
+      Acl__Clients__Developer__Scopes__0: read
+      Acl__Clients__Developer__Scopes__1: write
+      Acl__Clients__Developer__Scopes__2: admin
+      Acl__Clients__waste-obligations-frontend__Type: ApiKey
+      Acl__Clients__waste-obligations-frontend__Secret: waste-obligations-frontend-pwd
+      Acl__Clients__waste-obligations-frontend__Scopes__0: read
+      Acl__Clients__waste-obligations-frontend__Scopes__1: write
+      Acl__Clients__waste-packaging-regulators-fe__Type: ApiKey
+      Acl__Clients__waste-packaging-regulators-fe__Secret: waste-packaging-regulators-fe-pwd
+      Acl__Clients__waste-packaging-regulators-fe__Scopes__0: read
+      Acl__Clients__waste-packaging-regulators-fe__Scopes__1: write
+      Acl__Clients__epr-pom-api-web__Type: OAuth
+      Acl__Clients__epr-pom-api-web__Scopes__0: read
+      Acl__Clients__waste-obligations-notifications__Type: ApiKey
+      Acl__Clients__waste-obligations-notifications__Secret: waste-obligations-notifications-pwd
+      Acl__Clients__waste-obligations-notifications__Scopes__0: read
+      Acl__Clients__waste-case-intake-processor__Type: ApiKey
+      Acl__Clients__waste-case-intake-processor__Secret: waste-case-intake-processor-pwd
+      Acl__Clients__waste-case-intake-processor__Scopes__0: read
+      PrnCommonBackend__TokenEndpoint: http://wiremock/oauth2/v2.0/token
+      PrnCommonBackend__ClientId: waste-obligations
+      PrnCommonBackend__BaseAddress: ${WasteObligations__PrnCommonBackend__BaseAddress:-http://epr-prn-common-backend:8080/}
+      WasteOrganisations__BaseAddress: ${WasteObligations__WasteOrganisations__BaseAddress:-http://waste-organisations:8080/}
+      WasteOrganisations__ClientId: waste-obligations
+      WasteOrganisations__ClientSecret: waste-obligations-pwd
+      WastePackaging__BaseAddress: http://waste-submit-reg-packaging-api:8085/
+      WastePackaging__ClientId: waste-obligations
+      WastePackaging__ClientSecret: waste-obligations-pwd
+      ScheduledJobs__ObligationCalculation__Enabled: "false"
+      ScheduledJobs__ObligationCalculation__Processing__Enabled: "true"
+      # The initial refresh can run before the seed container completes. Refresh quickly in local use.
+      OrganisationEligibility__RefreshPollingEnabled: true
+      OrganisationEligibility__RefreshPollIntervalSeconds: 60
+      # Keep the full projection current in the local obligations profile. The two-minute target
+      # accelerates local refreshes; the 100-RPM ceiling remains the safety limit for large volumes.
+      # Disable normal hydration polling before calling the historical-backfill admin endpoint.
+      OrganisationObligationHydration__PollingEnabled: true
+      OrganisationObligationHydration__PollIntervalSeconds: 5
+      OrganisationObligationHydration__MaxDownstreamRequestsPerMinute: 100
+      OrganisationObligationHydration__RefreshInterval: 00:02:00
+      OrganisationObligationHydration__MaximumSummaryStaleness: 00:10:00
+      AccountBackend__TokenEndpoint: http://wiremock/oauth2/v2.0/token
+      AccountBackend__ClientId: waste-obligations
+      AccountBackend__BaseAddress: http://epr-backend-account-microservice:8080/
+      # Comment the following line to use the actual Govuk Notify service
+      GovukNotify__BaseAddress: http://wiremock/
+      GovukNotify__ApiKey: ${GovukNotify__ApiKey}
+      # Shared with waste-obligations-notifications: this service emails actions before the cutover, notifications
+      # emails those at or after it. Both read EmailDeliveryCutoverUtc so they never disagree (2100 = this service sends).
+      EmailDelivery__EmailDeliveryCutoverUtc: ${EmailDeliveryCutoverUtc:-2100-01-01T00:00:00Z}
+    volumes:
+      - ./compose/certs/https:/https:ro
+    ports:
+      - "8007:8080"
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:8080/health" ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+      start_interval: 1s
+    profiles:
+      - packaging
+      - obligations
+      - regulator
+
+  # Floci queues for waste-obligations-notifications. Kept out of floci-init (which runs in every profile) so the
+  # packaging and regulator profiles don't collect unread analytics events.
+  waste-obligations-notifications-init:
+    image: amazon/aws-cli:latest
+    entrypoint: ["/bin/sh", "/compose/init-floci-notifications.sh"]
+    depends_on:
+      floci-init:
+        condition: service_completed_successfully
+    env_file:
+      - 'compose/cdp/aws.env'
+    environment:
+      AWS_ENDPOINT_URL: http://floci:4566
+    volumes:
+      - ./compose/init-floci-notifications.sh:/compose/init-floci-notifications.sh:ro
+    profiles:
+      - obligations
+
+  # The notifications service reads waste-obligations only over https or loopback http, and checks this at start-up.
+  # This forwarder gives it a loopback address: the service shares the forwarder's network, so
+  # http://localhost:8090 reaches waste-obligations:8080 (the pattern the service's own repo uses for its tests).
+  # It also publishes the service's port, since a service sharing another's network can't publish its own.
+  # If the forwarder is recreated, recreate the service too (it keeps the old network otherwise):
+  #   docker compose --profile obligations up -d --force-recreate waste-obligations-notifications-net waste-obligations-notifications
+  waste-obligations-notifications-net:
+    image: alpine/socat:1.8.1.3
+    command: [ "tcp-listen:8090,fork,reuseaddr", "tcp-connect:waste-obligations:8080" ]
+    depends_on:
+      waste-obligations:
+        condition: service_healthy
+    ports:
+      - "8016:8080"
+    healthcheck:
+      test: [ "CMD", "nc", "-z", "127.0.0.1", "8090" ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 2s
+      start_interval: 1s
+    profiles:
+      - obligations
+
+  waste-obligations-notifications:
+    image: defradigital/waste-obligations-notifications:${WASTE_OBLIGATIONS_NOTIFICATIONS:-latest}
+    pull_policy: always
+    network_mode: service:waste-obligations-notifications-net
+    depends_on:
+      # The forwarder waits for waste-obligations to be healthy.
+      waste-obligations-notifications-net:
+        condition: service_healthy
+        restart: true
+      waste-obligations-notifications-init:
+        condition: service_completed_successfully
+      mongodb:
+        condition: service_healthy
+      wiremock:
+        condition: service_healthy
+    env_file:
+      - 'compose/cdp/aws.env'
+      - 'compose/cdp/dotnet-service.env'
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      Mongo__DatabaseUri: mongodb://mongodb:27017/?replicaSet=rs0&directConnection=true&readPreference=secondaryPreferred
+      # Consumes waste_obligations_analytics_events through its own queue (compose/init-floci-notifications.sh).
+      AnalyticsEventConsumer__ProcessingEnabled: true
+      AnalyticsEventConsumer__QueueUrl: http://floci:4566/000000000000/waste_obligations_notifications_analytics_events_queue
+      AnalyticsEventConsumer__WaitTimeSeconds: 1
+      AnalyticsEventConsumer__PollIntervalSeconds: 1
+      NotificationCommandDelivery__QueueUrl: http://floci:4566/000000000000/waste_obligations_notifications_commands.fifo
+      NotificationCommandDelivery__WaitTimeSeconds: 1
+      NotificationCommandDelivery__PollIntervalSeconds: 1
+      # Shared with waste-obligations (see its EmailDelivery__EmailDeliveryCutoverUtc): commands for actions before the
+      # cutover are recorded as suppressed, because waste-obligations emails those. Move both with EmailDeliveryCutoverUtc.
+      NotificationCommandDelivery__EmailDeliveryCutoverUtc: ${EmailDeliveryCutoverUtc:-2100-01-01T00:00:00Z}
+      NotificationCommandDelivery__EvidenceDigestSecret: local-only-evidence-digest-secret
+      NotificationCommandDelivery__RecipientLaneSecret: local-only-recipient-lane-secret
+      CommandDlqAdministration__QueueUrl: http://floci:4566/000000000000/waste_obligations_notifications_commands_dlq.fifo
+      # GOV.UK Notify is Wiremock unless overridden; the same key as waste-obligations (GovukNotify__ApiKey), or a
+      # synthetic key in Notify's format when that is blank.
+      Notify__BaseAddress: ${WasteObligationsNotifications__Notify__BaseAddress:-http://wiremock/}
+      Notify__ApiKey: ${GovukNotify__ApiKey:-local-00000000-0000-4000-8000-000000000000-00000000-0000-4000-8000-000000000001}
+      # Read access to waste-obligations through the forwarder above (loopback http).
+      WasteObligations__BaseAddress: http://localhost:8090/
+      WasteObligations__Username: waste-obligations-notifications
+      WasteObligations__Password: waste-obligations-notifications-pwd
+      Acl__Clients__Developer__Type: ApiKey
+      Acl__Clients__Developer__Secret: developer-pwd
+      Acl__Clients__Developer__Scopes__0: admin
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:8080/health" ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+      start_interval: 1s
+    profiles:
+      - obligations
+
+  waste-obligations-frontend:
+    image: defradigital/waste-obligations-frontend:${WASTE_OBLIGATIONS_FRONTEND:-latest}
+    pull_policy: always
+    depends_on:
+      redis:
+        condition: service_healthy
+      wiremock:
+        condition: service_healthy
+      epr-backend-account-microservice:
+        condition: service_healthy
+      waste-obligations:
+        condition: service_healthy
+      waste-organisations:
+        condition: service_healthy
+      waste-obligations-seed:
+        condition: service_completed_successfully
+    env_file:
+      - 'compose/cdp/aws.env'
+      - 'compose/waste-obligations-frontend/common.env'
+    ports:
+      - "8008:3000"
+    healthcheck:
+      test: [ "CMD", "node", "-e", "require('net').connect({host:'127.0.0.1', port:3000}).once('connect', () => process.exit(0)).once('error', () => process.exit(1))" ]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+      start_period: 15s
+      start_interval: 1s
+    profiles:
+      - obligations
+
+  # This instance is only reached through packaging-waste-proxy. Its
+  # browser cookie names must remain distinct because localhost cookies are
+  # shared across ports.
+  waste-obligations-frontend-isolated:
+    image: defradigital/waste-obligations-frontend:${WASTE_OBLIGATIONS_FRONTEND:-latest}
+    pull_policy: always
+    depends_on:
+      redis:
+        condition: service_healthy
+      wiremock:
+        condition: service_healthy
+      epr-backend-account-microservice:
+        condition: service_healthy
+      waste-obligations:
+        condition: service_healthy
+      waste-organisations:
+        condition: service_healthy
+      waste-obligations-seed:
+        condition: service_completed_successfully
+    env_file:
+      - 'compose/cdp/aws.env'
+      - 'compose/waste-obligations-frontend/common.env'
+    environment:
+      AUTH_COOKIE_NAME: waste-obligations-isolated-oauth-state
+      CSRF_COOKIE_NAME: waste-obligations-isolated-csrf
+      SESSION_COOKIE_NAME: waste-obligations-isolated-session
+    expose:
+      - "3000"
+    healthcheck:
+      test: [ "CMD", "node", "-e", "require('net').connect({host:'127.0.0.1', port:3000}).once('connect', () => process.exit(0)).once('error', () => process.exit(1))" ]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+      start_period: 15s
+      start_interval: 1s
+    profiles:
+      - obligations
+
+  waste-obligations-frontend-proxy:
+    image: nginx:alpine
+    depends_on:
+      waste-obligations-frontend:
+        condition: service_healthy
+    ports:
+      - "8010:443"
+    volumes:
+      - ./compose/waste-obligations-frontend-proxy/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./compose/certs/https:/certs:ro
+    healthcheck:
+      test: [ "CMD-SHELL", "wget --quiet --tries=1 --spider --no-check-certificate https://127.0.0.1/health" ]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+      start_period: 15s
+      start_interval: 1s
+    profiles:
+      - obligations
+
+  waste-obligations-frontend-isolated-proxy:
+    image: nginx:alpine
+    depends_on:
+      waste-obligations-frontend-isolated:
+        condition: service_healthy
+    expose:
+      - "443"
+    volumes:
+      - ./compose/waste-obligations-frontend-isolated-proxy/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./compose/certs/https:/certs:ro
+    healthcheck:
+      test: [ "CMD-SHELL", "wget --quiet --tries=1 --spider --no-check-certificate https://127.0.0.1/health" ]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+      start_period: 15s
+      start_interval: 1s
+    profiles:
+      - obligations
+
+  packaging-waste-proxy:
+    image: defradigital/packaging-waste-proxy:${PACKAGING_WASTE_PROXY:-latest}
+    pull_policy: always
+    user: "0" # needed to elevate root user so cert can be trusted
+    ports:
+      - "8013:8080"
+      - "8015:8081"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      AWS_EMF_ENABLED: false
+      ASPNETCORE_URLS: http://+:8080;https://+:8081
+      ASPNETCORE_Kestrel__Certificates__Default__Path: /https/aspnetapp.pfx
+      ASPNETCORE_Kestrel__Certificates__Default__Password: password
+      # Clears the image's PORT setting so Kestrel uses the HTTP and HTTPS URLs above.
+      PORT: ""
+      ReverseProxy__Clusters__ManageRecyclingObligations__Destinations__Primary__Address: https://waste-obligations-frontend-isolated-proxy:443/
+    depends_on:
+      waste-obligations-frontend-isolated-proxy:
+        condition: service_healthy
+    volumes:
+      - ./compose/certs/https:/https:ro
+      - ./compose/certs/init-container.sh:/init-container.sh:ro
+    entrypoint: [ "/init-container.sh" ]
+    command: [ "dotnet", "ReverseProxy.dll" ]
+    healthcheck:
+      test: [ "CMD", "curl", "--fail", "--silent", "--insecure", "https://localhost:8081/health" ]
+      interval: 2s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+      start_interval: 1s
+    profiles:
+      - obligations
+
+  epr-azure-stub:
+    image: defradigital/epr-azure-stub:${EPR_AZURE_STUB:-latest}
+    pull_policy: always
+    env_file:
+      - 'compose/cdp/aws.env'
+      - 'compose/cdp/dotnet-service.env'
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+    ports:
+      - "8011:8080"
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:8080/health" ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+      start_interval: 1s
+    profiles:
+      - packaging
+      - obligations
