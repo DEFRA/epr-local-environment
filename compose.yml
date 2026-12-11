@@ -2207,6 +2207,8 @@ services:
     env_file:
       - 'compose/cdp/aws.env'
       - 'compose/cdp/dotnet-service.env'
+    environment:
+      ASPNETCORE_URLS: http://+:8080
     ports:
       - "8011:8080"
     healthcheck:
