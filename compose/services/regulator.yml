@@ -1,0 +1,334 @@
+services:
+  epr-regulator-facade:
+    pull_policy: always
+    image: devrwdinfac1401.azurecr.io/eprregulatorfacadeendregistry:${EPR_REGULATOR_FACADE:-main-latest}
+    user: "0" # needed to elevate root user so cert can be trusted
+    depends_on:
+      epr-backend-account-microservice:
+        condition: service_started
+      epr-pom-api-submission-status:
+        condition: service_started
+      epr-common-data-api:
+        condition: service_started
+      epr-prn-common-backend:
+        condition: service_started
+      wiremock:
+        condition: service_started
+    environment:
+      ASPNETCORE_URLS: http://+:8080;https://+:8081
+      ASPNETCORE_Kestrel__Certificates__Default__Path: /https/aspnetapp.pfx
+      ASPNETCORE_Kestrel__Certificates__Default__Password: password
+      ASPNETCORE_ENVIRONMENT: Development
+      Logging__LogLevel__Microsoft.AspNetCore: Information
+      AzureAdB2C__ClientId: ${EprRegulatorFacade__AzureAdB2C__ClientId} # see .env
+      AzureAdB2C__Instance: https://AZDCUSPOC2.b2clogin.com
+      AzureAdB2C__Domain: AZDCUSPOC2.onmicrosoft.com
+      AzureAdB2C__SignUpSignInPolicyId: B2C_1A_EPR_SignUpSignIn
+      AccountsServiceApiConfig__BaseUrl: https://epr-backend-account-microservice:8081/api/
+      SubmissionsApiConfig__BaseUrl: https://epr-pom-api-submission-status:8081
+      CommonDataApiConfig__BaseUrl: http://epr-common-data-api:8080/api/
+      PrnBackendServiceApiConfig__BaseUrl: http://epr-prn-common-backend:8080
+      PaymentBackendServiceApiConfig__BaseUrl: http://wiremock
+      MessagingConfig__ApiKey: ${EprRegulatorFacade__MessagingConfig__ApiKey} # see .env
+    ports:
+      - "5072:8080"
+      - "7240:8081"
+    volumes:
+      - ./compose/certs/https:/https:ro
+      - ./compose/certs/init-container.sh:/init-container.sh:ro
+    entrypoint: [ "/init-container.sh" ]
+    command: [ "dotnet", "EPR.RegulatorService.Facade.API.dll" ]
+    healthcheck:
+      test: [ "CMD-SHELL", "SSL_CERT_FILE=/usr/local/share/ca-certificates/epr-local-root-ca.crt wget --quiet --tries=1 --spider https://localhost:8081/admin/health" ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+      start_interval: 1s
+    profiles:
+      - regulator
+
+  epr-regulator-service:
+    pull_policy: always
+    image: devrwdinfac1401.azurecr.io/eprregulatorfrontendregistry:${EPR_REGULATOR_SERVICE:-main-latest}
+    user: "0" # needed to elevate root user so cert can be trusted
+    depends_on:
+      redis:
+        condition: service_healthy
+      epr-regulator-facade:
+        condition: service_started
+      epr-payment-facade:
+        condition: service_started
+      waste-obligations-seed:
+        condition: service_completed_successfully
+    environment:
+      ASPNETCORE_URLS: http://+:8080;https://+:8081
+      ASPNETCORE_Kestrel__Certificates__Default__Path: /https/aspnetapp.pfx
+      ASPNETCORE_Kestrel__Certificates__Default__Password: password
+      ASPNETCORE_ENVIRONMENT: Development
+      Logging__LogLevel__Microsoft.AspNetCore: Information
+      RedisInstanceName: epr-producers-
+      ConnectionStrings__REDIS_CONNECTION: redis:6379
+      UseLocalSession: false
+      AzureAdB2C__ClientId: ${EprRegulatorService__AzureAdB2C__ClientId} # see .env
+      AzureAdB2C__ClientSecret: ${EprRegulatorService__AzureAdB2C__ClientSecret} # see .env
+      AzureAdB2C__Instance: https://AZDCUSPOC2.b2clogin.com
+      AzureAdB2C__Domain: AZDCUSPOC2.onmicrosoft.com
+      FacadeApi__BaseUrl: https://epr-regulator-facade:8081/api/
+      EprAuthorizationConfig__FacadeBaseUrl: https://epr-regulator-facade:8081/api/
+      ReprocessorExporterFacadeApi__BaseUrl: https://epr-regulator-facade:8081/api/
+      PaymentFacadeApi__BaseUrl: https://epr-payment-facade:8081/
+    ports:
+      - "5229:8080" # taken from launch settings in epr-regulator-service
+      - "7154:8081" # taken from launch settings in epr-regulator-service
+    volumes:
+      - ./compose/certs/https:/https:ro
+      - ./compose/certs/init-container.sh:/init-container.sh:ro
+    entrypoint: [ "/init-container.sh" ]
+    command: [ "dotnet", "EPR.RegulatorService.Frontend.Web.dll" ]
+    healthcheck:
+      test: [ "CMD-SHELL", "SSL_CERT_FILE=/usr/local/share/ca-certificates/epr-local-root-ca.crt wget --quiet --tries=1 --spider https://localhost:8081/admin/health" ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+      start_interval: 1s
+    profiles:
+      - regulator
+
+  waste-regulator-case-management:
+    image: defradigital/waste-regulator-case-management:${WASTE_REGULATOR_CASE_MANAGEMENT:-latest}
+    pull_policy: always
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      floci-init:
+        condition: service_completed_successfully
+    env_file:
+      - 'compose/cdp/aws.env'
+      - 'compose/cdp/dotnet-service.env'
+    environment:
+      # HTTPS on 8086 for callers that only send credentials over TLS (waste-case-intake-processor); 8085 stays.
+      ASPNETCORE_URLS: http://+:8085;https://+:8086
+      ASPNETCORE_Kestrel__Certificates__Default__Path: /https/aspnetapp.pfx
+      ASPNETCORE_Kestrel__Certificates__Default__Password: password
+      Mongo__DatabaseUri: mongodb://mongodb:27017/?replicaSet=rs0&directConnection=true
+      Mongo__DatabaseName: waste-regulator-case-management
+      AnalyticsAuditEventProcessor__ProcessingEnabled: true
+      AnalyticsAuditEventProcessor__TopicArn: arn:aws:sns:eu-west-2:000000000000:waste_regulator_case_management_analytics_events
+      AnalyticsAuditEventProcessor__PollIntervalSeconds: 1
+      # With the keys set, every caller must send its API key, as in CDP. Without them Development
+      # trusts bare headers, which would hide a key mismatch with the frontend.
+      AUTH_API_KEY__MANAGEMENT_FE: local-case-management-frontend-key
+      AUTH_API_KEY__CASE_INTAKE: local-case-management-intake-key
+      CaseCompletionEventProcessor__ProcessingEnabled: true
+      CaseCompletionEventProcessor__TopicArn: arn:aws:sns:eu-west-2:000000000000:waste_regulator_case_management_completion_events
+      CaseCompletionEventProcessor__PollIntervalSeconds: 1
+    volumes:
+      - ./compose/certs/https:/https:ro
+    ports:
+      - "8020:8085"
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:8085/health" ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+      start_interval: 1s
+    profiles:
+      - regulator
+
+  waste-regulator-case-management-seed:
+    image: node:22.23.4-alpine
+    depends_on:
+      waste-regulator-case-management:
+        condition: service_healthy
+      waste-obligations-seed:
+        condition: service_completed_successfully
+    environment:
+      CASE_INTAKE_API_KEY: local-case-management-intake-key
+    volumes:
+      - ./compose/waste-regulator-case-management-seed/seed.mjs:/seed.mjs:ro
+    entrypoint: [ "node", "/seed.mjs" ]
+    profiles:
+      - regulator
+
+
+  # Runs the CSoC import from its admin endpoints: extract from waste-obligations into staging, check it, delete it.
+  # Live intake (the analytics queue) is off; waste-regulator-case-management-seed still creates the cases.
+  waste-case-intake-processor:
+    image: defradigital/waste-case-intake-processor:${WASTE_CASE_INTAKE_PROCESSOR:-latest}
+    pull_policy: always
+    user: "0" # needed to elevate root user so cert can be trusted
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      waste-obligations:
+        condition: service_healthy
+      waste-regulator-case-management:
+        condition: service_healthy
+    env_file:
+      - 'compose/cdp/aws.env'
+      - 'compose/cdp/dotnet-service.env'
+    environment:
+      ASPNETCORE_URLS: http://+:8085
+      # CIP sends its credentials to waste-obligations and Case Management only over HTTPS; it trusts the stack's
+      # root CA (init-container.sh).
+      SSL_CERT_FILE: /etc/ssl/certs/ca-certificates.crt
+      Mongo__DatabaseUri: mongodb://mongodb:27017/?replicaSet=rs0&directConnection=true
+      Mongo__DatabaseName: waste-case-intake-processor
+      IntakeEventConsumer__ProcessingEnabled: false
+      WasteObligations__BaseAddress: https://waste-obligations:8081/
+      WasteObligations__ClientId: waste-case-intake-processor
+      WasteObligations__ClientSecret: waste-case-intake-processor-pwd
+      CaseManagement__BaseUrl: https://waste-regulator-case-management:8086/
+      CaseManagement__ClientId: case-intake-processor
+      CaseManagement__AuthKey: local-case-management-intake-key
+      AdminEndpoints__Enabled: true
+      # No '-' in the client name: init-container.sh's sh drops such variable names before starting dotnet.
+      Acl__Clients__LocalAdmin__Type: ApiKey
+      Acl__Clients__LocalAdmin__Secret: local-admin-pwd
+      Acl__Clients__LocalAdmin__Scopes__0: admin:run
+      Acl__Clients__LocalAdmin__Scopes__1: admin:read
+    volumes:
+      - ./compose/certs/https:/https:ro
+      - ./compose/certs/init-container.sh:/init-container.sh:ro
+    entrypoint: [ "/init-container.sh" ]
+    command: [ "dotnet", "WasteCaseIntakeProcessor.dll" ]
+    ports:
+      - "8022:8085"
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:8085/health" ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+      start_interval: 1s
+    profiles:
+      - regulator
+
+  waste-packaging-regulators-fe:
+    image: defradigital/waste-packaging-regulators-fe:${WASTE_PACKAGING_REGULATORS_FE:-latest}
+    pull_policy: always
+    depends_on:
+      redis:
+        condition: service_healthy
+      waste-regulator-case-management:
+        condition: service_healthy
+    env_file:
+      - 'compose/cdp/aws.env'
+    environment:
+      PORT: 3000
+      NODE_ENV: production
+      REDIS_HOST: redis
+      REDIS_TLS: false
+      USE_SINGLE_INSTANCE_CACHE: true
+      AZURE_AD_B2C_CLIENT_ID: ${WastePackagingRegulatorsFe__AzureAdB2C__ClientId:-}
+      AZURE_AD_B2C_CLIENT_SECRET: ${WastePackagingRegulatorsFe__AzureAdB2C__ClientSecret:-}
+      AZURE_AD_B2C_INSTANCE: https://AZDCUSPOC2.b2clogin.com
+      AZURE_AD_B2C_DOMAIN: AZDCUSPOC2.onmicrosoft.com
+      AZURE_AD_B2C_USER_FLOW: B2C_1A_EPR_SignUpSignIn
+      AZURE_AD_B2C_REDIRECT_URI: https://localhost:3000/certificates-of-compliance/signin-oidc
+      AZURE_AD_B2C_POST_LOGOUT_REDIRECT_PATH: https://localhost:3000/certificates-of-compliance/signed-out
+      AUTH_COOKIE_PASSWORD: secret-password-must-be-at-least-32-characters-long
+      AUTH_COOKIE_SECURE: "true"
+      SESSION_COOKIE_PASSWORD: the-password-must-be-at-least-32-characters-long
+      SESSION_COOKIE_SECURE: "true"
+      ACCOUNT_API_BASE_URL: http://epr-backend-account-microservice:8080
+      # The frontend defaults to OAuth for the Account API, but the account service has no auth of its own.
+      ACCOUNT_API_AUTH_MODE: none
+      WASTE_OBLIGATIONS_API_BASE_URL: http://waste-obligations:8080
+      WASTE_OBLIGATIONS_API_CLIENT_ID: waste-packaging-regulators-fe
+      WASTE_OBLIGATIONS_API_CLIENT_SECRET: waste-packaging-regulators-fe-pwd
+      WASTE_ORGANISATIONS_API_BASE_URL: http://waste-organisations:8080
+      WASTE_ORGANISATIONS_API_CLIENT_ID: waste-packaging-regulators-fe
+      WASTE_ORGANISATIONS_API_CLIENT_SECRET: waste-packaging-regulators-fe-pwd
+      CASE_MANAGEMENT_ENABLED: "true"
+      CASE_MANAGEMENT_API_BASE_URL: http://waste-regulator-case-management:8085
+      CASE_MANAGEMENT_API_AUTH_KEY: local-case-management-frontend-key
+    healthcheck:
+      test: [ "CMD", "node", "-e", "require('net').connect({host:'127.0.0.1', port:3000}).once('connect', () => process.exit(0)).once('error', () => process.exit(1))" ]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+      start_period: 15s
+      start_interval: 1s
+    profiles:
+      - regulator
+
+  waste-regulator-dashboard-fe:
+    image: defradigital/waste-regulator-dashboard-fe:${WASTE_REGULATOR_DASHBOARD_FE:-latest}
+    pull_policy: always
+    depends_on:
+      redis:
+        condition: service_healthy
+    env_file:
+      - 'compose/cdp/aws.env'
+    environment:
+      HOST: 0.0.0.0  # image default is "localhost" — bind all interfaces so regulators-waste-proxy can reach it
+      PORT: 7154
+      NODE_ENV: production
+      REDIS_HOST: redis
+      REDIS_TLS: false
+      USE_SINGLE_INSTANCE_CACHE: true
+      AZURE_AD_B2C_CLIENT_ID: ${WasteRegulatorDashboardFe__AzureAdB2C__ClientId:-}
+      AZURE_AD_B2C_CLIENT_SECRET: ${WasteRegulatorDashboardFe__AzureAdB2C__ClientSecret:-}
+      AZURE_AD_B2C_INSTANCE: https://AZDCUSPOC2.b2clogin.com
+      AZURE_AD_B2C_DOMAIN: AZDCUSPOC2.onmicrosoft.com
+      AZURE_AD_B2C_USER_FLOW: B2C_1A_EPR_SignUpSignIn
+      AZURE_AD_B2C_REDIRECT_URI: https://localhost:3000/dashboard/signin-oidc
+      AZURE_AD_B2C_POST_LOGOUT_REDIRECT_PATH: https://localhost:3000/dashboard/signed-out
+      AUTH_COOKIE_PASSWORD: secret-password-must-be-at-least-32-characters-long
+      AUTH_COOKIE_SECURE: "true"
+      SESSION_COOKIE_PASSWORD: the-password-must-be-at-least-32-characters-long
+      SESSION_COOKIE_SECURE: "true"
+      FEATURE_CERTIFICATE_OF_COMPLIANCE: "true"
+      ACCOUNT_API_BASE_URL: http://epr-backend-account-microservice:8080
+      # The account service has no auth of its own; in Azure it sits behind a gateway.
+      ACCOUNT_API_AUTH_MODE: none
+      REGULATOR_AZURE_BASE_URL: https://localhost:7154
+      CERTIFICATE_OF_COMPLIANCE_BASE_URL: https://localhost:3000
+    healthcheck:
+      test: [ "CMD", "node", "-e", "require('net').connect({host:'127.0.0.1', port:7154}).once('connect', () => process.exit(0)).once('error', () => process.exit(1))" ]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+      start_period: 15s
+      start_interval: 1s
+    profiles:
+      - regulator
+
+  # Puts both regulator frontends on one origin by path, as in CDP:
+  # /certificates-of-compliance/... (including /cases) and /dashboard/...
+  regulators-waste-proxy:
+    image: defradigital/regulators-waste-proxy:${REGULATORS_WASTE_PROXY:-latest}
+    pull_policy: always
+    depends_on:
+      waste-packaging-regulators-fe:
+        condition: service_healthy
+      waste-regulator-dashboard-fe:
+        condition: service_healthy
+    ports:
+      - "3000:8081"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      AWS_EMF_ENABLED: false
+      # The proxy terminates TLS here; in CDP the platform does it. The frontends behind it only speak HTTP.
+      ASPNETCORE_URLS: http://+:8080;https://+:8081
+      ASPNETCORE_Kestrel__Certificates__Default__Path: /https/aspnetapp.pfx
+      ASPNETCORE_Kestrel__Certificates__Default__Password: password
+      # Clears the image's PORT setting so Kestrel uses the HTTP and HTTPS URLs above.
+      PORT: ""
+      ReverseProxy__Clusters__RegulatorsCertificatesOfCompliance__Destinations__Primary__Address: http://waste-packaging-regulators-fe:3000/
+      ReverseProxy__Clusters__RegulatorsWasteDashboard__Destinations__Primary__Address: http://waste-regulator-dashboard-fe:7154/
+    volumes:
+      - ./compose/certs/https:/https:ro
+    healthcheck:
+      test: [ "CMD", "curl", "--fail", "--silent", "http://localhost:8080/health" ]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+      start_period: 15s
+      start_interval: 1s
+    profiles:
+      - regulator
