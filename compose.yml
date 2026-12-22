@@ -721,6 +721,7 @@ services:
   epr-packaging-frontend:
     pull_policy: always
     image: devrwdinfac1401.azurecr.io/eprpackagingfrontendrepository:${EPR_PACKAGING_FRONTEND:-main-latest}
+    init: true # reaps the ssl_client processes the HTTPS health check leaves behind
     user: "0" # needed to elevate root user so cert can be trusted
     depends_on:
       redis:
@@ -795,6 +796,7 @@ services:
   epr-facade-account-microservice:
     pull_policy: always
     image: devrwdinfac1401.azurecr.io/facadeaccountcreationrepository:${EPR_FACADE_ACCOUNT_MICROSERVICE:-main-latest}
+    init: true # reaps the ssl_client processes the HTTPS health check leaves behind
     user: "0" # needed to elevate root user so cert can be trusted
     depends_on:
       epr-backend-account-microservice:
@@ -1147,6 +1149,7 @@ services:
   epr-pom-api-web:
     pull_policy: always
     image: devrwdinfac1401.azurecr.io/apiwebrepository:${EPR_POM_API_WEB:-main-latest}
+    init: true # reaps the ssl_client processes the HTTPS health check leaves behind
     user: "0" # needed to elevate root user so cert can be trusted
     depends_on:
       redis:
@@ -1253,6 +1256,7 @@ services:
   epr-pom-api-submission-status:
     pull_policy: always
     image: devrwdinfac1401.azurecr.io/submissionstatusrepository:${EPR_POM_SUBMISSION_STATUS:-main-latest}
+    init: true # reaps the ssl_client processes the HTTPS health check leaves behind
     user: "0" # needed to elevate root user so cert can be trusted
     depends_on:
       redis:
