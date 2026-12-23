@@ -692,7 +692,8 @@ services:
       Postgres__UseIamAuthentication: "false"
       Postgres__SslMode: Disable
       # Local-only API keys. Developer is for calling it yourself (curl, Postman, Swagger);
-      # waste-obligations and WasteSubmitRegPackagingFrontend are the client ids those services use.
+      # waste-obligations and WasteSubmitRegPackagingFrontend are the client ids those services use, and JourneyTests is
+      # waste-submit-journey-tests' in CDP.
       Acl__Clients__Developer__Type: ApiKey
       Acl__Clients__Developer__Secret: developer-pwd
       Acl__Clients__Developer__Scopes__0: read
@@ -703,6 +704,14 @@ services:
       Acl__Clients__WasteSubmitRegPackagingFrontend__Secret: waste-submit-reg-packaging-frontend-pwd
       Acl__Clients__WasteSubmitRegPackagingFrontend__Scopes__0: read
       Acl__Clients__WasteSubmitRegPackagingFrontend__Scopes__1: write
+      Acl__Clients__JourneyTests__Type: ApiKey
+      Acl__Clients__JourneyTests__Secret: journey-tests-pwd
+      Acl__Clients__JourneyTests__Scopes__0: read
+      Acl__Clients__JourneyTests__Scopes__1: write
+      # The test-only delete of an organisation's packaging submissions. The API also needs ENVIRONMENT=local, from
+      # dotnet-service.env. It looks the organisation up in waste-submit-stubs, which only submit-data starts.
+      PackagingTestData__DeleteEnabled: "true"
+      PackagingTestData__WasteOrganisationsBaseUrl: http://waste-submit-stubs:8085/waste-organisations
     ports:
       - "8019:8085"
     healthcheck:
@@ -2606,6 +2615,27 @@ services:
       timeout: 3s
       retries: 6
       start_period: 5s
+      start_interval: 1s
+    profiles:
+      - submit-data
+
+  # Submit Data's stubs of the services it calls (github.com/DEFRA/waste-submit-stubs). Here only its waste-organisations
+  # stub is used, to find an organisation by reference number when deleting its test submissions.
+  waste-submit-stubs:
+    image: defradigital/waste-submit-stubs:${WASTE_SUBMIT_STUBS:-latest}
+    pull_policy: always
+    platform: linux/amd64
+    environment:
+      ASPNETCORE_URLS: http://+:8085
+      ASPNETCORE_ENVIRONMENT: Development
+    ports:
+      - "8023:8085"
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:8085/health" ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
       start_interval: 1s
     profiles:
       - submit-data
