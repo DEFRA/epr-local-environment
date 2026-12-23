@@ -838,15 +838,14 @@ The API is the same service the obligations, packaging and regulator profiles st
 The frontend's home page lists the API under **Backend services**. **Healthy** means the frontend called the API's
 authenticated `/describe` and the API accepted its key.
 
-The API takes an API key as HTTP Basic credentials. Four local-only clients are set up, all with the `read` scope. The
-frontend has `write` too, to start a packaging file upload, and so does `JourneyTests`, to delete test submissions.
-`Developer` also gets `write`, from the API's own `appsettings.Development.json`:
+The API takes an API key as HTTP Basic credentials. Three local-only clients are set up, all with the `read` scope. The
+frontend has `write` too, to start a packaging file upload, and so does `Developer`, for example to delete test
+submissions:
 
 | Client | Secret | Used by |
 | --- | --- | --- |
 | `WasteSubmitRegPackagingFrontend` | `waste-submit-reg-packaging-frontend-pwd` | The frontend, under the client id it uses in CDP |
 | `waste-obligations` | `waste-obligations-pwd` | waste-obligations-api (obligations, packaging and regulator profiles) |
-| `JourneyTests` | `journey-tests-pwd` | waste-submit-journey-tests, under the client id it uses in CDP |
 | `Developer` | `developer-pwd` | You: curl, Postman, Swagger |
 
 ```
@@ -858,7 +857,7 @@ curl -u Developer:developer-pwd http://localhost:8019/packaging/2024/producer-ma
 To start again with a test organisation, delete its packaging submissions by its 6-digit reference number:
 
 ```
-curl -u JourneyTests:journey-tests-pwd -X DELETE http://localhost:8019/admin/packaging/submissions/165282
+curl -u Developer:developer-pwd -X DELETE http://localhost:8019/admin/packaging/submissions/165282
 ```
 
 It answers with how many it deleted, or 404 `packaging.organisation_not_found` if

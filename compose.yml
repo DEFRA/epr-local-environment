@@ -692,11 +692,11 @@ services:
       Postgres__UseIamAuthentication: "false"
       Postgres__SslMode: Disable
       # Local-only API keys. Developer is for calling it yourself (curl, Postman, Swagger);
-      # waste-obligations and WasteSubmitRegPackagingFrontend are the client ids those services use, and JourneyTests is
-      # waste-submit-journey-tests' in CDP.
+      # waste-obligations and WasteSubmitRegPackagingFrontend are the client ids those services use.
       Acl__Clients__Developer__Type: ApiKey
       Acl__Clients__Developer__Secret: developer-pwd
       Acl__Clients__Developer__Scopes__0: read
+      Acl__Clients__Developer__Scopes__1: write
       Acl__Clients__waste-obligations__Type: ApiKey
       Acl__Clients__waste-obligations__Secret: waste-obligations-pwd
       Acl__Clients__waste-obligations__Scopes__0: read
@@ -704,10 +704,6 @@ services:
       Acl__Clients__WasteSubmitRegPackagingFrontend__Secret: waste-submit-reg-packaging-frontend-pwd
       Acl__Clients__WasteSubmitRegPackagingFrontend__Scopes__0: read
       Acl__Clients__WasteSubmitRegPackagingFrontend__Scopes__1: write
-      Acl__Clients__JourneyTests__Type: ApiKey
-      Acl__Clients__JourneyTests__Secret: journey-tests-pwd
-      Acl__Clients__JourneyTests__Scopes__0: read
-      Acl__Clients__JourneyTests__Scopes__1: write
       # The test-only delete of an organisation's packaging submissions. The API also needs ENVIRONMENT=local, from
       # dotnet-service.env. It looks the organisation up in waste-submit-stubs, which only submit-data starts.
       PackagingTestData__DeleteEnabled: "true"
