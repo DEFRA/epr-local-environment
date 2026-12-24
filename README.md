@@ -807,6 +807,7 @@ To try a branch of the frontend, add `-f compose/source-build/waste-submit-reg-p
 | waste-submit-reg-packaging-fe | http://localhost:8020 (through `waste-submit-reg-packaging-fe-proxy`) |
 | waste-submit-reg-packaging-api | http://localhost:8019 (Swagger at http://localhost:8019/swagger) |
 | cdp-uploader | http://localhost:7337 (`/status/{uploadId}` to see an upload) |
+| waste-submit-stubs | http://localhost:8023 (test organisations at `/admin/datasets/waste-organisations/organisations`) |
 
 #### Uploading a packaging file
 
@@ -837,8 +838,9 @@ The API is the same service the obligations, packaging and regulator profiles st
 The frontend's home page lists the API under **Backend services**. **Healthy** means the frontend called the API's
 authenticated `/describe` and the API accepted its key.
 
-The API takes an API key as HTTP Basic credentials. Three local-only clients are set up, all with the `read` scope; the
-frontend has `write` too, to start a packaging file upload:
+The API takes an API key as HTTP Basic credentials. Three local-only clients are set up, all with the `read` scope. The
+frontend has `write` too, to start a packaging file upload, and so does `Developer`, for example to delete test
+submissions:
 
 | Client | Secret | Used by |
 | --- | --- | --- |
@@ -849,6 +851,21 @@ frontend has `write` too, to start a packaging file upload:
 ```
 curl -u Developer:developer-pwd http://localhost:8019/packaging/2024/producer-material-totals-by-submitter
 ```
+
+#### Deleting test submissions
+
+To start again with a test organisation, delete its packaging submissions by its 6-digit reference number:
+
+```
+curl -u Developer:developer-pwd -X DELETE http://localhost:8019/admin/packaging/submissions/165282
+```
+
+It answers with how many it deleted, or 404 `packaging.organisation_not_found` if
+[waste-submit-stubs](https://github.com/DEFRA/waste-submit-stubs) doesn't have the organisation. Uploaded files stay in
+the bucket. Only the submit-data profile starts the stub, so in the other profiles the delete fails.
+
+Override the stub's image with `WASTE_SUBMIT_STUBS` (default `latest`), or build it from `../waste-submit-stubs` with
+`-f compose/source-build/waste-submit-stubs.yml`.
 
 #### Where the packaging data comes from
 
