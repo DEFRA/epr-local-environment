@@ -762,7 +762,6 @@ services:
       FeatureManagement__ShowAllSubsidiaries: "true"
       FeatureManagement__ShowComplianceSchemeMemberManagement: "true"
       FeatureManagement__ShowLanguageSwitcher: "true"
-      FeatureManagement__ShowPrn: "true"
       FeatureManagement__ShowRegistrationResubmission: "true"
       FeatureManagement__ShowSubsidiaries: "true"
       FeatureManagement__ShowSubsidiariesRemoveLink: "true"
