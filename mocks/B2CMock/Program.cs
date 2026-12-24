@@ -142,7 +142,7 @@ object Discovery() => new Dictionary<string, object?>
     ["token_endpoint_auth_methods_supported"] = new[] { "client_secret_post", "client_secret_basic" },
     ["claims_supported"] = new[]
     {
-        "sub", "oid", "tid", "name", "given_name", "family_name", "emails", "tfp", "iss", "iat", "exp", "aud", "nonce"
+        "sub", "oid", "tid", "name", "given_name", "family_name", "emails", "email", "tfp", "iss", "iat", "exp", "aud", "nonce"
     }
 };
 
@@ -349,6 +349,8 @@ Dictionary<string, object?> BaseClaims(MockUser user, string audience, DateTimeO
         ["family_name"] = user.FamilyName,
         // epr-pom-api-web reads emails with .Single() and throws without it.
         ["emails"] = new[] { user.Email },
+        // waste-packaging-regulators-fe reads the single email claim.
+        ["email"] = user.Email,
         ["tfp"] = policy,
         ["ver"] = "1.0"
     };
