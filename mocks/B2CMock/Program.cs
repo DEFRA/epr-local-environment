@@ -142,7 +142,7 @@ object Discovery() => new Dictionary<string, object?>
     ["token_endpoint_auth_methods_supported"] = new[] { "client_secret_post", "client_secret_basic" },
     ["claims_supported"] = new[]
     {
-        "sub", "oid", "tid", "name", "given_name", "family_name", "emails", "email", "tfp", "iss", "iat", "exp", "aud", "nonce"
+        "sub", "oid", "tid", "name", "given_name", "family_name", "emails", "email", "tfp", "iss", "iat", "exp", "aud", "nonce", "orgIds"
     }
 };
 
@@ -355,6 +355,13 @@ Dictionary<string, object?> BaseClaims(MockUser user, string audience, DateTimeO
         ["ver"] = "1.0"
     };
 
+    // The 6-digit numbers of the user's organisations, separated by commas; every producer here has one.
+    // waste-submit-reg-packaging-fe looks the organisation up by it. Regulators have none.
+    if (user.OrganisationNumber is not null)
+    {
+        claims["orgIds"] = user.OrganisationNumber;
+    }
+
     if (nonce is not null)
     {
         claims["nonce"] = nonce;
@@ -518,7 +525,8 @@ static async Task WriteHtml(HttpContext context, string html)
 }
 
 internal sealed record MockUser(
-    string UserId, string Email, string GivenName, string FamilyName, string Organisation, string Role);
+    string UserId, string Email, string GivenName, string FamilyName, string Organisation, string Role,
+    string? OrganisationNumber = null);
 
 internal sealed record ScopeAudience(string Prefix, string Audience);
 

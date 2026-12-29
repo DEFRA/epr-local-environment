@@ -703,6 +703,8 @@ services:
       Acl__Clients__WasteSubmitRegPackagingFrontend__Secret: waste-submit-reg-packaging-frontend-pwd
       Acl__Clients__WasteSubmitRegPackagingFrontend__Scopes__0: read
       Acl__Clients__WasteSubmitRegPackagingFrontend__Scopes__1: write
+      # Where the API reads an uploaded file from, to check it. Its own development default is localhost.
+      Packaging__S3ServiceUrl: http://floci:4566
     ports:
       - "8019:8085"
     healthcheck:
@@ -2564,6 +2566,8 @@ services:
         condition: service_healthy
       cdp-uploader:
         condition: service_healthy
+      waste-submit-stubs:
+        condition: service_healthy
     environment:
       SESSION_CACHE_ENGINE: memory
       SESSION_COOKIE_SECURE: "false"
@@ -2576,6 +2580,8 @@ services:
       # waste-submit-reg-packaging-fe-proxy sends to the uploader, as CDP does.
       CDP_UPLOADER_URL: http://cdp-uploader:7337
       CDP_UPLOADER_S3_BUCKET: waste-submit-packaging-files
+      # Which organisation the signed-in user acts for, by the reference number in their token (SUB-498)
+      WASTE_ORGANISATIONS_API_BASE_URL: http://waste-submit-stubs:8085/waste-organisations
     # No published port: the browser reaches it through waste-submit-reg-packaging-fe-proxy, on 8020.
     expose:
       - "3000"
@@ -2606,6 +2612,27 @@ services:
       timeout: 3s
       retries: 6
       start_period: 5s
+      start_interval: 1s
+    profiles:
+      - submit-data
+
+  # Submit Data's stubs of the services it calls (github.com/DEFRA/waste-submit-stubs). Here only its waste-organisations
+  # stub is used, to find an organisation by reference number.
+  waste-submit-stubs:
+    image: defradigital/waste-submit-stubs:${WASTE_SUBMIT_STUBS:-latest}
+    pull_policy: always
+    platform: linux/amd64
+    environment:
+      ASPNETCORE_URLS: http://+:8085
+      ASPNETCORE_ENVIRONMENT: Development
+    ports:
+      - "8023:8085"
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:8085/health" ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
       start_interval: 1s
     profiles:
       - submit-data
