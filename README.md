@@ -802,12 +802,28 @@ docker compose -f compose.yml -f compose.b2cmock.yml --profile submit-data up -d
 To try a branch of the frontend, add `-f compose/source-build/waste-submit-reg-packaging-fe.yml`, which builds it from
 `../waste-submit-reg-packaging-fe` (see [Build services from local source](#build-services-from-local-source)).
 
+#### Who to sign in as
+
+The frontend acts for the signed-in user's organisation. It takes the 6-digit reference number from the token's `orgIds`
+claim and looks the organisation up in [waste-submit-stubs](https://github.com/DEFRA/waste-submit-stubs#waste-organisations)
+(`waste-submit-stubs`), until the real waste-organisations can be asked by reference number. The stub knows three of
+the seeded organisations. Pick a user of one of these:
+
+| Reference number | Organisation | |
+| --- | --- | --- |
+| `165282` | POP QUEST LTD | A direct producer, not in a scheme |
+| `110000` | Northbridge Compliance Solutions Ltd | A compliance scheme operator |
+| `110002` | SILVERDALE FOODS LTD | A member of Northbridge's scheme |
+
+Any other user, regulators included, gets the "Forbidden" error page on the report packaging data pages. To add an
+organisation, see the stub's README, and build your copy with `-f compose/source-build/waste-submit-stubs.yml`.
+
 | Service | Local URL |
 | --- | --- |
 | waste-submit-reg-packaging-fe | http://localhost:8020 (through `waste-submit-reg-packaging-fe-proxy`) |
 | waste-submit-reg-packaging-api | http://localhost:8019 (Swagger at http://localhost:8019/swagger) |
 | cdp-uploader | http://localhost:7337 (`/status/{uploadId}` to see an upload) |
-| waste-submit-stubs | http://localhost:8023 (test organisations at `/admin/datasets/waste-organisations/organisations`) |
+| waste-submit-stubs | http://localhost:8023 (for example `/waste-organisations/organisations/165282`) |
 
 #### Uploading a packaging file
 
@@ -864,9 +880,6 @@ It answers with how many it deleted, or 404 `packaging.organisation_not_found` i
 [waste-submit-stubs](https://github.com/DEFRA/waste-submit-stubs) doesn't have the organisation. Uploaded files stay in
 the bucket. Only the submit-data profile starts the stub, so in the other profiles the delete fails.
 
-Override the stub's image with `WASTE_SUBMIT_STUBS` (default `latest`), or build it from `../waste-submit-stubs` with
-`-f compose/source-build/waste-submit-stubs.yml`.
-
 #### Where the packaging data comes from
 
 The API reads approved submissions from epr-common-data-api's `GET /api/submissions/v1/pom/approved-submissions/{year}`
@@ -877,8 +890,8 @@ only what is seeded there, so seed approved submissions for the year first: see
 procedure are published, run the branches as described in
 [Submit registration packaging API](#submit-registration-packaging-api).
 
-Override the images with `WASTE_SUBMIT_REG_PACKAGING_FE` and `WASTE_SUBMIT_REG_PACKAGING_API` (default `latest`, from
-Docker Hub), as in [Override image tag](#override-image-tag).
+Override the images with `WASTE_SUBMIT_REG_PACKAGING_FE`, `WASTE_SUBMIT_REG_PACKAGING_API` and `WASTE_SUBMIT_STUBS`
+(default `latest`, from Docker Hub), as in [Override image tag](#override-image-tag).
 
 ```
 docker compose --profile submit-data down

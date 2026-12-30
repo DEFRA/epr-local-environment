@@ -704,6 +704,8 @@ services:
       Acl__Clients__WasteSubmitRegPackagingFrontend__Secret: waste-submit-reg-packaging-frontend-pwd
       Acl__Clients__WasteSubmitRegPackagingFrontend__Scopes__0: read
       Acl__Clients__WasteSubmitRegPackagingFrontend__Scopes__1: write
+      # Where the API reads an uploaded file from, to check it. Its own development default is localhost.
+      Packaging__S3ServiceUrl: http://floci:4566
       # The test-only delete of an organisation's packaging submissions. The API also needs ENVIRONMENT=local, from
       # dotnet-service.env. It looks the organisation up in waste-submit-stubs, which only submit-data starts.
       PackagingTestData__DeleteEnabled: "true"
@@ -726,6 +728,7 @@ services:
   epr-packaging-frontend:
     pull_policy: always
     image: devrwdinfac1401.azurecr.io/eprpackagingfrontendrepository:${EPR_PACKAGING_FRONTEND:-main-latest}
+    init: true # reaps the ssl_client processes the HTTPS health check leaves behind
     user: "0" # needed to elevate root user so cert can be trusted
     depends_on:
       redis:
@@ -758,7 +761,6 @@ services:
       PaymentFacadeApi__DownstreamScope: https://AZDCUSPOC2.onmicrosoft.com/epr-dev-payments-facade/payment-service
       HttpClient__AppServiceUrl: https://epr-pom-api-web:8081
       WebAPI__BaseEndpoint: https://epr-pom-api-web:8081
-      FeatureManagement__ShowPrnsOnCdp: true
       FeatureManagement__EnableCsvDownload: "true"
       FeatureManagement__EnableRecyclabilityRatingColumn: "true"
       FeatureManagement__EnableSubsidiaryJoinerAndLeaverColumns: "true"
@@ -767,9 +769,6 @@ services:
       FeatureManagement__ShowAllSubsidiaries: "true"
       FeatureManagement__ShowComplianceSchemeMemberManagement: "true"
       FeatureManagement__ShowLanguageSwitcher: "true"
-      FeatureManagement__ShowPrn: "true"
-      FeatureManagement__ShowDecemberWaste: "true"
-      FeatureManagement__ShowMultiYearObligations: "true"
       FeatureManagement__ShowRegistrationResubmission: "true"
       FeatureManagement__ShowSubsidiaries: "true"
       FeatureManagement__ShowSubsidiariesRemoveLink: "true"
@@ -799,6 +798,7 @@ services:
   epr-facade-account-microservice:
     pull_policy: always
     image: devrwdinfac1401.azurecr.io/facadeaccountcreationrepository:${EPR_FACADE_ACCOUNT_MICROSERVICE:-main-latest}
+    init: true # reaps the ssl_client processes the HTTPS health check leaves behind
     user: "0" # needed to elevate root user so cert can be trusted
     depends_on:
       epr-backend-account-microservice:
@@ -1151,6 +1151,7 @@ services:
   epr-pom-api-web:
     pull_policy: always
     image: devrwdinfac1401.azurecr.io/apiwebrepository:${EPR_POM_API_WEB:-main-latest}
+    init: true # reaps the ssl_client processes the HTTPS health check leaves behind
     user: "0" # needed to elevate root user so cert can be trusted
     depends_on:
       redis:
@@ -1257,6 +1258,7 @@ services:
   epr-pom-api-submission-status:
     pull_policy: always
     image: devrwdinfac1401.azurecr.io/submissionstatusrepository:${EPR_POM_SUBMISSION_STATUS:-main-latest}
+    init: true # reaps the ssl_client processes the HTTPS health check leaves behind
     user: "0" # needed to elevate root user so cert can be trusted
     depends_on:
       redis:
@@ -2569,6 +2571,8 @@ services:
         condition: service_healthy
       cdp-uploader:
         condition: service_healthy
+      waste-submit-stubs:
+        condition: service_healthy
     environment:
       SESSION_CACHE_ENGINE: memory
       SESSION_COOKIE_SECURE: "false"
@@ -2581,6 +2585,8 @@ services:
       # waste-submit-reg-packaging-fe-proxy sends to the uploader, as CDP does.
       CDP_UPLOADER_URL: http://cdp-uploader:7337
       CDP_UPLOADER_S3_BUCKET: waste-submit-packaging-files
+      # Which organisation the signed-in user acts for, by the reference number in their token (SUB-498)
+      WASTE_ORGANISATIONS_API_BASE_URL: http://waste-submit-stubs:8085/waste-organisations
     # No published port: the browser reaches it through waste-submit-reg-packaging-fe-proxy, on 8020.
     expose:
       - "3000"
@@ -2616,7 +2622,7 @@ services:
       - submit-data
 
   # Submit Data's stubs of the services it calls (github.com/DEFRA/waste-submit-stubs). Here only its waste-organisations
-  # stub is used, to find an organisation by reference number when deleting its test submissions.
+  # stub is used, to find an organisation by reference number.
   waste-submit-stubs:
     image: defradigital/waste-submit-stubs:${WASTE_SUBMIT_STUBS:-latest}
     pull_policy: always
