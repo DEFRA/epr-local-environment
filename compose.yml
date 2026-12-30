@@ -696,6 +696,7 @@ services:
       Acl__Clients__Developer__Type: ApiKey
       Acl__Clients__Developer__Secret: developer-pwd
       Acl__Clients__Developer__Scopes__0: read
+      Acl__Clients__Developer__Scopes__1: write
       Acl__Clients__waste-obligations__Type: ApiKey
       Acl__Clients__waste-obligations__Secret: waste-obligations-pwd
       Acl__Clients__waste-obligations__Scopes__0: read
@@ -705,6 +706,10 @@ services:
       Acl__Clients__WasteSubmitRegPackagingFrontend__Scopes__1: write
       # Where the API reads an uploaded file from, to check it. Its own development default is localhost.
       Packaging__S3ServiceUrl: http://floci:4566
+      # The test-only delete of an organisation's packaging submissions. The API also needs ENVIRONMENT=local, from
+      # dotnet-service.env. It looks the organisation up in waste-submit-stubs, which only submit-data starts.
+      PackagingTestData__DeleteEnabled: "true"
+      PackagingTestData__WasteOrganisationsBaseUrl: http://waste-submit-stubs:8085/waste-organisations
     ports:
       - "8019:8085"
     healthcheck:
