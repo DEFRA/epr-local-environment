@@ -2184,6 +2184,10 @@ services:
       # Clears the image's PORT setting so Kestrel uses the HTTP and HTTPS URLs above.
       PORT: ""
       ReverseProxy__Clusters__ManageRecyclingObligations__Destinations__Primary__Address: https://waste-obligations-frontend-isolated-proxy:443/
+      # The proxy will not start without an address for its /submit-packaging route, and it looks the host up when it
+      # starts. Submit Data's frontend runs only in the submit-data profile, so this points at an address that always
+      # resolves and serves nothing: /submit-packaging on 8015 gives an error, and Submit Data is on 8020.
+      ReverseProxy__Clusters__WasteSubmitRegPackaging__Destinations__Primary__Address: http://localhost:9/
     depends_on:
       waste-obligations-frontend-isolated-proxy:
         condition: service_healthy
